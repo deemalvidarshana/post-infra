@@ -804,7 +804,7 @@ export default function QueuePage() {
 
         <div role="table" aria-label="Queued Videos" className="sm-ql-table">
           <div role="row" className="sm-ql-row sm-ql-columns">
-            <span role="columnheader">Video</span><span role="columnheader">Status</span><span role="columnheader">Scheduled</span>
+            <span role="columnheader">Video</span><span role="columnheader">Status</span><span role="columnheader">Scheduled / Completed</span>
             <span role="columnheader">Story</span><span role="columnheader">Caption</span><span role="columnheader">Actions</span><span role="columnheader">Source Link</span>
           </div>
           {ledgerJobs.map((job) => (
@@ -814,9 +814,12 @@ export default function QueuePage() {
                 <strong>#{job.id}</strong>
               </div>
               <div role="cell" data-label="Status"><span className="sm-ql-badge" data-status={queueStatusGroup(job.status)}>{job.status}</span></div>
-              <div role="cell" data-label="Scheduled" className="sm-ql-date">
-                <time dateTime={job.scheduledFor}>{formatDateTime(job.scheduledFor)}</time>
-                {job.status === "Published" && job.completedAt && <small>Completed: {formatDateTime(job.completedAt)}</small>}
+              <div role="cell" data-label="Time" className="sm-ql-date">
+                {job.status === "Published" ? (
+                  <><small>Completed</small>{job.completedAt ? <time dateTime={job.completedAt}>{formatDateTime(job.completedAt)}</time> : <span>—</span>}</>
+                ) : (
+                  <><small>Scheduled</small>{job.scheduledFor ? <time dateTime={job.scheduledFor}>{formatDateTime(job.scheduledFor)}</time> : <span>Pending</span>}</>
+                )}
               </div>
               <div role="cell" data-label="Story">
                 <input type="checkbox" className="sm-ql-check"
@@ -826,9 +829,6 @@ export default function QueuePage() {
                   disabled={!canChangeStoryPublishing(job) || storySavingJobId === job.id || isSavingAllStories}
                 />
                 {storySavingJobId === job.id && <span className="sm-ql-story-note">Saving…</span>}
-                {job.storyPublishedAt && (
-                  <span className="sm-ql-story-note">Story published</span>
-                )}
                 {job.storyErrorMessage && (
                   <span className="sm-ql-story-note sm-ql-story-error" title={job.storyErrorMessage}>
                     Story failed
