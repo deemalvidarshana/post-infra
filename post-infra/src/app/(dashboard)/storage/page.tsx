@@ -1,5 +1,6 @@
 "use client";
 
+import './storage-editorial.css';
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 interface StorageEntry {
@@ -105,7 +106,7 @@ export default function StorageManagerPage() {
   const files = entries.filter((entry) => entry.kind === "file").length;
 
   return (
-    <div className="min-w-0 space-y-6 animate-in fade-in duration-700">
+    <div className="sm-editorial-storage min-w-0 space-y-6 animate-in fade-in duration-700">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Storage Manager</h1>
@@ -130,7 +131,7 @@ export default function StorageManagerPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="sm-storage-summary">
         <MetricCard title="Current Folder" value={formatStorage(browserData?.sizeBytes ?? 0)} icon="database" />
         <MetricCard title="Folders" value={String(folders)} icon="folder" />
         <MetricCard title="Files" value={String(files)} icon="movie" />
