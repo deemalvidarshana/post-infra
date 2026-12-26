@@ -694,8 +694,8 @@ export default function QueuePage() {
             <span className="material-symbols-outlined text-sm">arrow_back</span>
             Facebook Pages
           </Link>
-          <h1 className="text-3xl font-bold text-white tracking-tight">{selectedPage?.pageName || "Facebook Page"} Video Upload Queue</h1>
-          <p className="text-neutral-500 text-sm mt-1">Page ID: {routePageId}</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{selectedPage?.pageName || "Facebook Page"} Video Upload Queue</h1>
+          <p className="mt-1 text-sm text-neutral-400">Page ID: {routePageId}</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
           <label className="sr-only" htmlFor="queue-source-platform">Source Platform</label>
@@ -731,7 +731,7 @@ export default function QueuePage() {
         <section className="glass-panel p-6 rounded-xl border border-white/5 space-y-5">
           <div>
             <h2 className="text-xl font-bold text-white">Page Access</h2>
-            <p className="text-neutral-500 text-sm mt-1">Confirm the Facebook Page ID, token, and source platform used for publishing.</p>
+            <p className="mt-1 text-sm text-neutral-400">Confirm the Facebook Page ID, token, and source platform used for publishing.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -813,7 +813,7 @@ export default function QueuePage() {
         <section className="glass-panel p-6 rounded-xl border border-white/5 space-y-5">
           <div>
             <h2 className="text-xl font-bold text-white">Daily Schedule</h2>
-            <p className="text-neutral-500 text-sm mt-1">Queue only downloaded {sourcePlatform} videos at the selected daily publish times.</p>
+            <p className="mt-1 text-sm text-neutral-400">Queue only downloaded {sourcePlatform} videos at the selected daily publish times.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -913,7 +913,7 @@ export default function QueuePage() {
         <div className="flex flex-col gap-3 mb-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">Queued Videos</h2>
-            <p className="text-neutral-500 text-sm mt-1">Scheduled publish time, status, captions, and local downloaded {sourcePlatform} source details for this Facebook Page.</p>
+            <p className="mt-1 text-sm text-neutral-400">Scheduled publish time, status, captions, and local downloaded {sourcePlatform} source details for this Facebook Page.</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleJobs.length} jobs</span>

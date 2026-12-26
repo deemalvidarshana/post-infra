@@ -24,20 +24,20 @@ export const Sidebar = () => {
   };
 
   return (
-    <nav className="hidden md:flex h-screen w-64 glass-nav shadow-[20px_0_40px_rgba(0,0,0,0.3)] fixed left-0 top-0 bottom-0 flex flex-col pt-6 z-50 font-sans tracking-tight antialiased text-[13px]">
-      <div className="px-6 mb-8">
+    <nav className="glass-nav z-50 flex w-full flex-col pt-3 font-sans text-[13px] antialiased md:fixed md:inset-y-0 md:left-0 md:w-60 md:pt-6">
+      <div className="mb-3 px-4 md:mb-7 md:px-5">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded bg-primary/20 border border-primary/30 flex items-center justify-center text-primary">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/15 text-blue-200">
             <span className="material-symbols-outlined text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>rocket_launch</span>
           </div>
           <div>
-            <h1 className="text-white font-semibold tracking-tighter text-lg leading-tight">Post-Infra</h1>
-            <p className="text-neutral-500 text-[10px] uppercase tracking-wider">Enterprise Tier</p>
+            <h1 className="text-base font-semibold leading-tight tracking-tight text-white">Post-Infra</h1>
+            <p className="mt-0.5 text-[10px] uppercase tracking-wider text-slate-400">Enterprise Tier</p>
           </div>
         </div>
       </div>
 
-      <div className="flex flex-col space-y-1 mt-4 px-2">
+      <div className="flex gap-1 overflow-x-auto px-3 pb-2 md:mt-2 md:flex-col md:overflow-x-visible md:px-3">
         {navItems.map((item) => {
           const isActive = pathname === item.href;
           
@@ -45,10 +45,10 @@ export const Sidebar = () => {
             <Link 
               key={item.name} 
               href={item.href} 
-              className={`flex items-center gap-3 px-4 py-2 rounded-lg transition-all duration-200 active:scale-[0.98] ${
+              className={`flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 py-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400 ${
                 isActive 
-                ? "text-white font-medium border-r-2 border-indigo-500 bg-white/5" 
-                : "text-neutral-500 hover:text-neutral-300 hover:bg-white/5"
+                ? "bg-blue-500/15 font-semibold text-blue-100"
+                : "text-slate-300 hover:bg-white/5 hover:text-white"
               }`}
             >
               <span className="material-symbols-outlined">{item.icon}</span>
@@ -58,9 +58,9 @@ export const Sidebar = () => {
         })}
       </div>
 
-      <div className="mt-auto p-4 mb-4">
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-3 px-4 py-2 border border-white/5 bg-white/5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer">
+      <div className="border-t border-white/10 px-3 py-2 md:mt-auto md:p-4">
+        <div className="flex items-center justify-between gap-2 md:flex-col md:items-stretch">
+          <div className="flex items-center gap-2 px-2 py-1 md:rounded-lg md:border md:border-white/10 md:bg-white/5 md:px-3 md:py-2">
             <div className="w-6 h-6 rounded-full bg-surface-container-highest border border-white/10 overflow-hidden">
               <img 
                 alt="User Avatar" 

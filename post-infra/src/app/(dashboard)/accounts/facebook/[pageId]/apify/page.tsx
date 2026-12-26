@@ -545,8 +545,8 @@ export default function FacebookApifyPage() {
             <span className="material-symbols-outlined text-sm">arrow_back</span>
             Facebook Pages
           </Link>
-          <h1 className="text-3xl font-bold text-white tracking-tight">{page?.pageName || 'Facebook Page'} Reels</h1>
-          <p className="text-neutral-500 text-sm mt-1">Page ID: {pageId}</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{page?.pageName || 'Facebook Page'} Reels</h1>
+          <p className="mt-1 text-sm text-neutral-400">Page ID: {pageId}</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -662,7 +662,7 @@ export default function FacebookApifyPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-4">
           <div>
             <h2 className="text-xl font-bold text-white">View Logs</h2>
-            <p className="text-neutral-500 text-sm mt-1">Saved Facebook and TikTok URLs from recent Apify scraper runs.</p>
+            <p className="mt-1 text-sm text-neutral-400">Saved Facebook and TikTok URLs from recent Apify scraper runs.</p>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleLogPosts.length} stored / {uploadableLogPosts.length} ready / {stoppableLogPosts.length} running</span>

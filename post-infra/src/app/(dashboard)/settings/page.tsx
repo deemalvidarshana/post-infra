@@ -257,8 +257,8 @@ export default function SettingsPage() {
     <div className="space-y-8 animate-in fade-in duration-700">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Settings</h1>
-          <p className="text-neutral-500 text-sm mt-1">Manage workspace preferences and automation defaults.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Settings</h1>
+          <p className="mt-1 text-sm text-neutral-400">Manage workspace preferences and automation defaults.</p>
         </div>
       </header>
 

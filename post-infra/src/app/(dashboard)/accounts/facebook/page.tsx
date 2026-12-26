@@ -47,6 +47,8 @@ interface FacebookPageStorageStatsApi {
 export default function FacebookAccountsPage() {
   const [userId, setUserId] = useState('');
   const [pages, setPages] = useState<FBPage[]>([]);
+  const [selectedPageId, setSelectedPageId] = useState<number | null>(null);
+  const activePage = pages.find((page) => page.databaseId === selectedPageId) ?? pages[0];
   const [metaApps, setMetaApps] = useState<FacebookMetaAppApi[]>([]);
   const [pageStorageStats, setPageStorageStats] = useState<Record<string, FacebookPageStorageStatsApi>>({});
   const [message, setMessage] = useState('');
@@ -293,11 +295,11 @@ export default function FacebookAccountsPage() {
   };
 
   return (
-    <div className="p-8 space-y-8 animate-in fade-in duration-700">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+    <div className="min-w-0 space-y-6 animate-in fade-in duration-700">
+      <div className="sm-facebook-heading flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Facebook Pages</h1>
-          <p className="text-neutral-500 text-sm mt-1">Connect and manage Facebook Pages for Reel publishing.</p>
+          <p className="sm-eyebrow">Workspace / Accounts</p><h1 className="sm-facebook-title font-semibold">Facebook Pages</h1>
+          <p className="mt-1 text-sm text-neutral-400">Connect and manage Facebook Pages for Reel publishing.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -338,120 +340,82 @@ export default function FacebookAccountsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="glass-panel p-6 rounded-xl border border-white/5 space-y-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="sm-metric glass-panel space-y-2 rounded-xl border px-4 py-3">
           <p className="text-neutral-500 text-[10px] uppercase tracking-widest font-bold">Total Pages</p>
           <p className="text-3xl font-bold text-white">{pages.length}</p>
         </div>
-        <div className="glass-panel p-6 rounded-xl border border-white/5 space-y-2">
+        <div className="sm-metric glass-panel space-y-2 rounded-xl border px-4 py-3">
           <p className="text-neutral-500 text-[10px] uppercase tracking-widest font-bold">Connected Tokens</p>
           <p className="text-3xl font-bold text-green-400">{pages.length} Active</p>
         </div>
-        <div className="glass-panel p-6 rounded-xl border border-white/5 space-y-2">
+        <div className="sm-metric glass-panel space-y-2 rounded-xl border px-4 py-3">
           <p className="text-neutral-500 text-[10px] uppercase tracking-widest font-bold">Queue Target</p>
           <p className="text-3xl font-bold text-blue-400">Reels</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-        {pages.map((page) => (
-          <div key={page.databaseId} className="glass-panel p-6 rounded-xl border border-white/5 group hover:border-primary/30 transition-all duration-300 relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-4">
-              <span className="flex h-2 w-2 rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]"></span>
-            </div>
-
-            <div className="flex items-start gap-4">
-              <div className="w-16 h-16 rounded-lg overflow-hidden border border-white/10 shrink-0 flex items-center justify-center bg-blue-600/10">
-                {page.avatar ? (
-                  <img src={page.avatar} alt={page.name} className="w-full h-full object-cover" />
-                ) : (
-                  <span className="material-symbols-outlined text-blue-500">facebook</span>
-                )}
+      <section aria-label="Facebook account workspace" className="sm-account-workspace">
+        <aside className="sm-workspace-panel sm-account-index">
+          <header className="sm-panel-heading">
+            <div><h2>Connected pages</h2><p>Choose a page to manage</p></div>
+            <span className="sm-index-count">{pages.length}</span>
+          </header>
+          {pages.length ? (
+            <ul className="sm-page-picker">
+              {pages.map((page) => (
+                <li key={page.databaseId}>
+                  <button type="button" aria-pressed={activePage?.databaseId === page.databaseId} onClick={() => setSelectedPageId(page.databaseId)}>
+                    <span aria-hidden="true" className="sm-page-icon">f</span>
+                    <span className="min-w-0"><span className="sm-picker-name">{page.name}</span><span className="sm-picker-caption">{metaAppName(page.facebookMetaAppId, metaApps)}</span></span>
+                    <span aria-hidden="true" className="sm-picker-chevron">›</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="sm-empty-copy">No connected pages.</p>}
+        </aside>
+        {activePage ? ((page: FBPage) => (
+          <div className="sm-workspace-panel sm-account-detail">
+            <header className="sm-account-hero">
+              <div className="sm-account-avatar">
+                {page.avatar ? <img src={page.avatar} alt="" className="h-full w-full object-cover" /> : <span aria-hidden="true">f</span>}
               </div>
-              <div className="flex-grow min-w-0">
-                <h3 className="text-lg font-bold text-white truncate">{page.name}</h3>
-                <p className="text-neutral-500 text-[10px] truncate">ID: {page.pageId}</p>
-                {page.userId && <p className="text-neutral-600 text-[10px] truncate">Owner: {page.userId}</p>}
-                <p className="text-emerald-300 text-[10px] truncate">Meta App: {metaAppName(page.facebookMetaAppId, metaApps)}</p>
-                <div className="mt-3 flex items-center gap-2 text-[10px] text-neutral-400 bg-black/30 p-2 rounded border border-white/5">
-                  <span className="material-symbols-outlined text-xs">key</span>
-                  <span className="truncate">Token: {maskToken(page.accessToken)}</span>
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-3 rounded border border-amber-500/10 bg-amber-500/5 px-3 py-2 text-[10px]">
-                  <span className="inline-flex items-center gap-1 uppercase tracking-widest font-bold text-amber-200/80">
-                    <span className="material-symbols-outlined text-xs">database</span>
-                    Storage Used
-                  </span>
-                  <span className="font-bold text-amber-100">
-                    {formatStorageGb(pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)]?.storageBytes ?? 0)}
-                  </span>
-                </div>
+              <div className="min-w-0">
+                <p className="sm-eyebrow">Facebook account</p>
+                <h2>{page.name}</h2>
+                <span className="sm-connected">Connected</span>
               </div>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              <Link
-                href={pageToolHref(page, 'apify', userId)}
-                className="w-full py-2.5 rounded bg-blue-600 text-xs font-bold text-white hover:bg-blue-500 transition-colors border border-blue-400/20 flex items-center justify-center gap-2"
-              >
-                <span className="material-symbols-outlined text-sm">travel_explore</span>
-                Reels Scraper
-              </Link>
-              <Link
-                href={pageToolHref(page, 'rednote', userId)}
-                className="w-full py-2.5 rounded bg-rose-600 text-xs font-bold text-white hover:bg-rose-500 transition-colors border border-rose-400/20 flex items-center justify-center gap-2"
-              >
-                <span className="material-symbols-outlined text-sm">download</span>
-                RedNote Downloader
-              </Link>
-              <div className="flex gap-3">
-                <Link
-                  href={pageToolHref(page, 'queue', userId)}
-                  className="flex-grow py-2 rounded bg-white/5 text-xs font-bold text-white hover:bg-white/10 transition-colors border border-white/5 text-center"
-                >
-                  Upload Queue
-                </Link>
-                <Link
-                  href={pageToolHref(page, 'comments', userId)}
-                  className="flex-grow py-2 rounded bg-emerald-600/20 text-xs font-bold text-emerald-100 hover:bg-emerald-600/30 transition-colors border border-emerald-500/20 text-center"
-                >
-                  Auto Replies
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => openEditModal(page)}
-                  className="px-3 py-2 rounded bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white transition-colors border border-white/5"
-                  title="Edit page"
-                >
-                  <span className="material-symbols-outlined text-sm">edit</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeletePage(page.databaseId)}
-                  className="px-3 py-2 rounded bg-red-500/10 text-red-500 hover:bg-red-500/20 transition-colors border border-red-500/20"
-                >
-                  <span className="material-symbols-outlined text-sm">delete</span>
-                </button>
+              <button type="button" className="sm-ui-button sm-account-edit" title="Edit page" onClick={() => openEditModal(page)}>Edit page</button>
+            </header>
+            <section className="sm-detail-section" aria-labelledby="sm-connection-heading">
+              <h3 id="sm-connection-heading">Connection details</h3>
+              <dl className="sm-detail-facts">
+                <div><dt>Page ID</dt><dd>{page.pageId}</dd></div>
+                {page.userId && <div><dt>Owner ID</dt><dd>{page.userId}</dd></div>}
+                <div><dt>Meta App</dt><dd>{metaAppName(page.facebookMetaAppId, metaApps)}</dd></div>
+                <div><dt>Access token</dt><dd className="font-mono">{maskToken(page.accessToken)}</dd></div>
+                <div><dt>Storage used</dt><dd>{formatStorageGb(pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)]?.storageBytes ?? 0)}</dd></div>
+              </dl>
+            </section>
+            <section className="sm-detail-section" aria-labelledby="sm-publishing-heading">
+              <h3 id="sm-publishing-heading">Publishing tools</h3>
+              <div className="sm-tool-grid">
+                <Link href={pageToolHref(page, 'apify', userId)}><span aria-hidden="true" className="material-symbols-outlined">travel_explore</span><div><strong>Reels Scraper</strong><small>Find reels for this page</small></div></Link>
+                <Link href={pageToolHref(page, 'rednote', userId)}><span aria-hidden="true" className="material-symbols-outlined">download</span><div><strong>RedNote Downloader</strong><small>Download RedNote videos</small></div></Link>
+                <Link href={pageToolHref(page, 'queue', userId)}><span aria-hidden="true" className="material-symbols-outlined">queue_play_next</span><div><strong>Upload Queue</strong><small>Review pending uploads</small></div></Link>
+                <Link href={pageToolHref(page, 'comments', userId)}><span aria-hidden="true" className="material-symbols-outlined">forum</span><div><strong>Auto Replies</strong><small>Manage comment replies</small></div></Link>
               </div>
-              <button
-                type="button"
-                onClick={() => handleSubscribeWebhook(page)}
-                disabled={subscribingPageId === page.pageId || !page.facebookMetaAppId}
-                className="w-full py-2 rounded bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-500 transition-colors border border-emerald-400/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                title={page.facebookMetaAppId ? 'Subscribe this page to its selected Meta App webhook' : 'Select a Meta App first'}
-              >
+            </section>
+            <footer className="sm-detail-footer">
+              <button type="button" onClick={() => handleSubscribeWebhook(page)} disabled={subscribingPageId === page.pageId || !page.facebookMetaAppId} className="sm-ui-button" title={page.facebookMetaAppId ? 'Subscribe this page to its selected Meta App webhook' : 'Select a Meta App first'}>
                 {subscribingPageId === page.pageId ? 'Subscribing...' : 'Subscribe Webhook'}
               </button>
-            </div>
+              <button type="button" onClick={() => handleDeletePage(page.databaseId)} className="sm-ui-button sm-ui-danger" title="Delete page">Delete page</button>
+            </footer>
           </div>
-        ))}
-      </div>
-
-      {pages.length === 0 && (
-        <div className="rounded-xl border border-white/5 bg-black/20 px-4 py-12 text-center text-sm text-neutral-500">
-          Enter a User ID, load pages, or connect a Facebook Page.
-        </div>
-      )}
+        ))(activePage) : <div className="sm-workspace-panel sm-account-empty"><h2>No page selected</h2><p>Enter an Owner/User ID, load pages, or connect a Facebook Page.</p></div>}
+      </section>
 
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">

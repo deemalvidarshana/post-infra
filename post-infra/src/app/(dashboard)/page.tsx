@@ -120,7 +120,7 @@ export default function Dashboard() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h2 className="text-3xl font-bold text-white mb-2">VPS Performance</h2>
+          <p className="sm-eyebrow">Workspace / Overview</p><h2 className="sm-facebook-title mb-2 font-semibold">VPS Performance</h2>
           <p className="text-on-surface-variant">Live server health, RAM, swap, storage, CPU, and network usage.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -145,7 +145,7 @@ export default function Dashboard() {
         </div>
       ) : metrics ? (
         <>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div className="sm-vps-metrics">
             <MetricCard
               title="CPU Usage"
               icon="memory"
@@ -180,8 +180,8 @@ export default function Dashboard() {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(360px,0.9fr)]">
-            <section className="glass-panel rounded-xl border border-white/5 p-6">
+          <div className="sm-vps-layout">
+            <section className="sm-vps-chart glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
               <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h3 className="text-xl font-bold text-white">Resource Trend</h3>
@@ -197,7 +197,7 @@ export default function Dashboard() {
               <TrendChart samples={samples} />
             </section>
 
-            <section className="glass-panel rounded-xl border border-white/5 p-6">
+            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
               <div className="mb-5 flex items-center justify-between">
                 <div>
                   <h3 className="text-xl font-bold text-white">Server Snapshot</h3>
@@ -216,10 +216,8 @@ export default function Dashboard() {
                 <InfoRow label="Last Updated" value={formatDateTime(metrics.capturedAtUtc)} />
               </div>
             </section>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-            <section className="glass-panel rounded-xl border border-white/5 p-6">
+            <div className="sm-vps-aux">
+            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
               <h3 className="mb-4 text-sm font-bold uppercase tracking-widest text-neutral-400">Load Average</h3>
               <div className="grid grid-cols-3 gap-3">
                 <MiniStat label="1m" value={formatLoad(metrics.cpu.load1)} />
@@ -228,19 +226,20 @@ export default function Dashboard() {
               </div>
             </section>
 
-            <section className="glass-panel rounded-xl border border-white/5 p-6">
+            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
               <h3 className="mb-4 text-sm font-bold uppercase tracking-widest text-neutral-400">Storage Free</h3>
               <div className="text-3xl font-bold text-white">{formatBytes(metrics.disk.freeBytes)}</div>
               <p className="mt-2 text-xs text-neutral-500">Available from {formatBytes(metrics.disk.totalBytes)} root storage.</p>
             </section>
 
-            <section className="glass-panel rounded-xl border border-white/5 p-6">
+            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
               <h3 className="mb-4 text-sm font-bold uppercase tracking-widest text-neutral-400">Network Total</h3>
               <div className="grid grid-cols-2 gap-3">
                 <MiniStat label="Received" value={formatBytes(metrics.network.receivedBytes)} />
                 <MiniStat label="Sent" value={formatBytes(metrics.network.transmittedBytes)} />
               </div>
             </section>
+          </div>
           </div>
         </>
       ) : null}

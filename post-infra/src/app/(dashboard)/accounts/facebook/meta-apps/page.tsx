@@ -217,12 +217,12 @@ function FacebookMetaAppsContent() {
   };
 
   return (
-    <div className="p-8 space-y-8 animate-in fade-in duration-700">
+    <div className="min-w-0 space-y-6 animate-in fade-in duration-700">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <Link href="/accounts/facebook" className="text-xs text-blue-300 hover:text-blue-200">← Facebook Pages</Link>
-          <h1 className="text-3xl font-bold text-white tracking-tight mt-2">Meta Developer Apps</h1>
-          <p className="text-neutral-500 text-sm mt-1">Keep separate Meta Apps for you, your brother, or any other page owner.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl mt-2">Meta Developer Apps</h1>
+          <p className="mt-1 text-sm text-neutral-400">Keep separate Meta Apps for you, your brother, or any other page owner.</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
           <input

@@ -457,8 +457,8 @@ export default function RedNoteDownloaderPage() {
             <span className="material-symbols-outlined text-sm">arrow_back</span>
             Facebook Pages
           </Link>
-          <h1 className="text-3xl font-bold text-white tracking-tight">RedNote Downloader</h1>
-          <p className="text-neutral-500 text-sm mt-1">Page ID: {pageId}</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">RedNote Downloader</h1>
+          <p className="mt-1 text-sm text-neutral-400">Page ID: {pageId}</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -486,7 +486,7 @@ export default function RedNoteDownloaderPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">Bulk Download</h2>
-            <p className="text-neutral-500 text-sm mt-1">Add RedNote or Xiaohongshu links and queue local downloads.</p>
+            <p className="mt-1 text-sm text-neutral-400">Add RedNote or Xiaohongshu links and queue local downloads.</p>
           </div>
           <div className="flex flex-wrap gap-3 text-[10px] uppercase tracking-widest text-neutral-500">
             <span>{downloads.length} stored</span>
@@ -585,7 +585,7 @@ export default function RedNoteDownloaderPage() {
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">Download Queue</h2>
-            <p className="text-neutral-500 text-sm mt-1">Queued, downloading, downloaded, failed, and local file paths.</p>
+            <p className="mt-1 text-sm text-neutral-400">Queued, downloading, downloaded, failed, and local file paths.</p>
           </div>
           <span className="text-[10px] uppercase tracking-widest text-neutral-500">{downloads.length} videos</span>
         </div>

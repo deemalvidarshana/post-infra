@@ -105,11 +105,11 @@ export default function StorageManagerPage() {
   const files = entries.filter((entry) => entry.kind === "file").length;
 
   return (
-    <div className="p-8 space-y-8 animate-in fade-in duration-700">
+    <div className="min-w-0 space-y-6 animate-in fade-in duration-700">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Storage Manager</h1>
-          <p className="text-neutral-500 text-sm mt-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Storage Manager</h1>
+          <p className="mt-1 text-sm text-neutral-400">
             Browse local VPS video folders, check GB usage by client/page, and delete files or folders when needed.
           </p>
         </div>
@@ -175,77 +175,41 @@ export default function StorageManagerPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="bg-black/30 text-[10px] uppercase tracking-widest text-neutral-500">
-              <tr>
-                <th className="px-5 py-3">Name</th>
-                <th className="px-5 py-3">Type</th>
-                <th className="px-5 py-3">Storage Used</th>
-                <th className="px-5 py-3">Modified</th>
-                <th className="px-5 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {entries.map((entry) => (
-                <tr key={entry.relativePath} className="hover:bg-white/[0.02]">
-                  <td className="px-5 py-4">
-                    {entry.kind === "folder" ? (
-                      <button
-                        type="button"
-                        onClick={() => loadStorage(entry.relativePath)}
-                        className="inline-flex min-w-0 items-center gap-3 text-left text-white hover:text-blue-200"
-                      >
-                        <span className="material-symbols-outlined text-blue-300">folder</span>
-                        <span>
-                          <span className="block max-w-[360px] truncate font-bold">{entry.name}</span>
-                          <span className="block max-w-[360px] truncate text-xs text-neutral-600">{entry.relativePath}</span>
-                        </span>
-                      </button>
-                    ) : (
-                      <div className="inline-flex min-w-0 items-center gap-3 text-white">
-                        <span className="material-symbols-outlined text-emerald-300">movie</span>
-                        <span>
-                          <span className="block max-w-[360px] truncate font-bold">{entry.name}</span>
-                          <span className="block max-w-[360px] truncate text-xs text-neutral-600">{entry.relativePath}</span>
-                        </span>
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${
-                      entry.kind === "folder"
-                        ? "border border-blue-500/20 bg-blue-500/10 text-blue-200"
-                        : "border border-emerald-500/20 bg-emerald-500/10 text-emerald-200"
-                    }`}>
-                      {entry.kind}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 font-bold text-amber-100">{formatStorage(entry.sizeBytes)}</td>
-                  <td className="px-5 py-4 text-neutral-400">{formatDate(entry.modifiedAtUtc)}</td>
-                  <td className="px-5 py-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => deleteEntry(entry)}
-                      disabled={deletingPath === entry.relativePath}
-                      className="inline-flex items-center gap-2 rounded border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-300 hover:bg-red-500/20 disabled:opacity-50"
-                    >
-                      <span className="material-symbols-outlined text-sm">delete</span>
-                      {deletingPath === entry.relativePath ? "Deleting" : "Delete"}
-                    </button>
-                  </td>
-                </tr>
+<div className="sm-storage-workspace p-3 sm:p-4">
+          <aside className="sm-workspace-panel" aria-label="Folders">
+            <div className="sm-panel-heading"><div><h2>Folders</h2><p>Browse this location</p></div><span className="sm-index-count">{folders}</span></div>
+            <ul className="sm-folder-list">
+              {entries.filter((entry) => entry.kind === "folder").map((entry) => (
+                <li key={entry.relativePath} className="sm-folder-line">
+                  <button type="button" className="sm-folder-link" onClick={() => loadStorage(entry.relativePath)}>
+                    <span aria-hidden="true" className="material-symbols-outlined">folder</span>
+                    <span className="min-w-0"><span className="sm-folder-name">{entry.name}</span><span className="sm-folder-size">{formatStorage(entry.sizeBytes)} · {formatDate(entry.modifiedAtUtc)}</span></span>
+                  </button>
+                  <button type="button" title="Delete folder" aria-label={`Delete folder ${entry.name}`} onClick={() => deleteEntry(entry)} disabled={deletingPath === entry.relativePath} className="sm-ui-button sm-ui-danger"><span aria-hidden="true" className="material-symbols-outlined text-sm">delete</span></button>
+                </li>
               ))}
-
-              {!isLoading && entries.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-16 text-center text-sm text-neutral-500">
-                    This folder is empty.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+            </ul>
+            {!isLoading && folders === 0 && <p className="sm-empty-copy">No subfolders here.</p>}
+          </aside>
+          <section className="sm-workspace-panel overflow-hidden" aria-label="Files">
+            <div className="sm-panel-heading"><div><h2>Files</h2><p>Contents of this folder</p></div><span className="sm-index-count">{files}</span></div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[500px] text-left text-sm">
+                <thead className="text-xs text-neutral-500"><tr><th className="px-4 py-3">File</th><th className="px-4 py-3">Size</th><th className="px-4 py-3">Modified</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
+                <tbody className="divide-y divide-white/10">
+                  {entries.filter((entry) => entry.kind === "file").map((entry) => (
+                    <tr key={entry.relativePath}>
+                      <td className="px-4 py-3"><strong className="block max-w-[340px] truncate">{entry.name}</strong><span className="block max-w-[340px] truncate text-xs text-neutral-500">{entry.relativePath}</span></td>
+                      <td className="px-4 py-3">{formatStorage(entry.sizeBytes)}</td>
+                      <td className="px-4 py-3 text-neutral-500">{formatDate(entry.modifiedAtUtc)}</td>
+                      <td className="px-4 py-3 text-right"><button type="button" onClick={() => deleteEntry(entry)} disabled={deletingPath === entry.relativePath} className="sm-ui-button sm-ui-danger">{deletingPath === entry.relativePath ? "Deleting" : "Delete"}</button></td>
+                    </tr>
+                  ))}
+                  {!isLoading && files === 0 && <tr><td colSpan={4} className="px-4 py-12 text-center text-sm text-neutral-500">No files in this folder.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       </div>
     </div>

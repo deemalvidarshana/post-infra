@@ -39,7 +39,7 @@ export default function InsightsPage() {
       {/* Page Header & Filters */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-2">
         <div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Insights</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Insights</h1>
           <p className="text-on-surface-variant mt-1">Performance analysis across all distributed content.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
