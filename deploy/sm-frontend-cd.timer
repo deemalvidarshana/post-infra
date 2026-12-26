@@ -1,0 +1,10 @@
+[Unit]
+Description=Check GitHub for a new tested SM frontend
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+Unit=sm-frontend-cd.service
+
+[Install]
+WantedBy=timers.target

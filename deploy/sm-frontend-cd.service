@@ -1,0 +1,14 @@
+[Unit]
+Description=Pull and deploy the verified SM frontend
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=/var/lib/sm-frontend-cd/enabled
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/sm-automate
+ExecStart=/usr/bin/python3 -B /usr/local/libexec/sm_frontend_cd.py
+TimeoutStartSec=15min
+UMask=0077
+Nice=10

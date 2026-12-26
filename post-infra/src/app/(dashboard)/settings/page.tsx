@@ -17,7 +17,7 @@ interface ApifySettingsResponse {
   updatedAt?: string;
 }
 
-type AiProviderId = 'openrouter' | 'groq';
+type AiProviderId = 'openrouter' | 'groq' | 'airouter';
 
 interface AiProviderOptionResponse {
   provider: AiProviderId;
@@ -42,16 +42,16 @@ interface AiProviderSettingsResponse {
 }
 
 const normalizeAiProvider = (provider?: string): AiProviderId =>
-  provider === 'openrouter' ? 'openrouter' : 'groq';
+  provider === 'airouter' ? 'airouter' : provider === 'openrouter' ? 'openrouter' : 'groq';
 
 const getDefaultAiModel = (provider: AiProviderId) =>
-  provider === 'groq' ? 'llama-3.1-8b-instant' : 'openrouter/free';
+  provider === 'airouter' ? '@cf/google/gemma-4-26b-a4b-it' : provider === 'groq' ? 'llama-3.1-8b-instant' : 'openrouter/free';
 
 const getProviderLabel = (provider: AiProviderId) =>
-  provider === 'groq' ? 'Groq' : 'OpenRouter';
+  provider === 'airouter' ? 'AI Router' : provider === 'groq' ? 'Groq' : 'OpenRouter';
 
 const getProviderApiKeyPlaceholder = (provider: AiProviderId) =>
-  provider === 'groq' ? 'gsk_...' : 'sk-or-v1-...';
+  provider === 'airouter' ? 'Router API key' : provider === 'groq' ? 'gsk_...' : 'sk-or-v1-...';
 
 export default function SettingsPage() {
   const [message, setMessage] = useState('');
@@ -408,7 +408,7 @@ export default function SettingsPage() {
         <form onSubmit={saveAiProviderSettings} className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
           <div>
             <h2 className="text-lg font-bold text-white">AI Provider</h2>
-            <p className="text-sm text-neutral-500 mt-1">Choose Groq or OpenRouter for AI captions and Facebook auto-replies.</p>
+            <p className="text-sm text-neutral-500 mt-1">Choose Groq, OpenRouter or AI Router for AI captions and Facebook auto-replies.</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -421,6 +421,7 @@ export default function SettingsPage() {
               >
                 <option value="groq">Groq</option>
                 <option value="openrouter">OpenRouter</option>
+                      <option value="airouter">AI Router</option>
               </select>
             </label>
 
@@ -468,7 +469,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {(['groq', 'openrouter'] as AiProviderId[]).map((provider) => {
+            {(['groq', 'openrouter', 'airouter'] as AiProviderId[]).map((provider) => {
               const option = aiProviderOptions.find((item) => item.provider === provider);
               return (
                 <div
