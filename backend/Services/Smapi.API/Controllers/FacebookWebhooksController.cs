@@ -207,6 +207,7 @@ namespace Smapi.API.Controllers
             [FromQuery] string? pageId,
             [FromQuery] string? status,
             [FromQuery] int take = 100,
+            [FromQuery] int? skip = null,
             CancellationToken cancellationToken = default)
         {
             take = Math.Clamp(take, 1, 200);
@@ -230,8 +231,19 @@ namespace Smapi.API.Controllers
                 query = query.Where(item => item.Status == status);
             }
 
+            if (skip.HasValue)
+            {
+                if (skip.Value < 0 || string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(pageId))
+                    return BadRequest(new { message = "Supply a page, owner, and nonnegative offset for pagination." });
+
+                Response.Headers["X-Total-Count"] = (await query.CountAsync(cancellationToken))
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
             var events = await query
                 .OrderByDescending(item => item.ReceivedAt)
+                .ThenByDescending(item => item.Id)
+                .Skip(skip ?? 0)
                 .Take(take)
                 .ToListAsync(cancellationToken);
 
