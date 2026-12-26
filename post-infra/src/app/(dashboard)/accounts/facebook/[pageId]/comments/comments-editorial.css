@@ -1,0 +1,4 @@
+.sm-replies-workbench {display:grid;gap:16px;align-items:start;}
+.sm-replies-workbench>* {min-width:0;padding:clamp(14px,2.2vw,22px);}
+.sm-editorial .sm-replies-workbench article {border:0;border-top:1px solid var(--sm-line);border-radius:0;background:transparent;padding-inline:0;}
+@media(min-width:1280px){.sm-replies-workbench {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}}

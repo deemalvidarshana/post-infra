@@ -1,5 +1,6 @@
 "use client";
 
+import './comments-editorial.css';
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -193,7 +194,7 @@ export default function FacebookCommentsPage() {
   };
 
   return (
-    <div className="min-w-0 space-y-6 animate-in fade-in duration-700">
+    <div className="sm-editorial-replies min-w-0 space-y-6 animate-in fade-in duration-700">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <Link href="/accounts/facebook" className="text-xs text-blue-300 hover:text-blue-200">← Facebook Pages</Link>
@@ -225,6 +226,7 @@ export default function FacebookCommentsPage() {
         </div>
       )}
 
+      <div className="sm-replies-workbench">
       <form onSubmit={saveSettings} className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
@@ -406,6 +408,7 @@ export default function FacebookCommentsPage() {
           )}
         </div>
       </section>
+      </div>
     </div>
   );
 }
