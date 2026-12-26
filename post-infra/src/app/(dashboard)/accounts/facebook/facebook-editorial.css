@@ -1,5 +1,5 @@
 .sm-editorial-facebook .sm-account-directory {overflow-x:auto;}
-.sm-editorial-facebook .sm-account-directory table {width:100%;min-width:475px;text-align:left;font-size:.84rem;}
+.sm-editorial-facebook .sm-account-directory table {width:100%;text-align:left;font-size:.84rem;}
 .sm-editorial-facebook .sm-account-directory :is(td,th) {padding:12px;border-bottom:1px solid var(--sm-line);white-space:nowrap;}
 .sm-editorial-facebook .sm-account-directory thead {font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;}
 .sm-editorial-facebook tr[data-selected=true] {background:var(--sm-soft);}
@@ -12,4 +12,36 @@
 .sm-editorial-facebook .sm-tool-grid a {min-height:42px;padding:7px 9px;border-color:var(--sm-line);background:var(--sm-paper);border-radius:5px;}
 .sm-editorial-facebook .sm-tool-grid a:hover {background:var(--sm-soft);}
 .sm-editorial-facebook .sm-tool-grid a>.material-symbols-outlined {color:var(--sm-accent);background:var(--sm-soft);}
-@media(min-width:1150px){.sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,1.65fr) minmax(290px,1fr);}}
+.sm-editorial-facebook .sm-owner-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:8px 15px;padding:12px 15px;}
+.sm-owner-toolbar>label {font-size:.8rem;font-weight:700;color:var(--sm-ink);}
+.sm-owner-fields {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;}
+.sm-owner-fields input {width:min(100%,16rem);}
+.sm-owner-fields button {white-space:nowrap;}
+.sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,1fr);}
+.sm-editorial-facebook .sm-account-directory tr {cursor:pointer;}
+.sm-editorial-facebook .sm-account-directory thead tr {cursor:default;}
+.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=false]:hover {background:#eeeee8;}
+.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true],.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true]:hover {background:var(--sm-soft);}
+.sm-editorial-facebook .sm-account-directory tr[data-selected=true] td:first-child {box-shadow:inset 3px 0 var(--sm-accent);}
+.sm-editorial-facebook .sm-directory-name {white-space:normal;overflow-wrap:anywhere;}
+.sm-directory-selected {font-size:.65rem;font-weight:700;color:var(--sm-accent);border:1px solid #abd0bf;padding:2px 4px;border-radius:4px;}
+.sm-editorial-facebook .sm-account-detail {scroll-margin-top:4.5rem;}
+.sm-editorial-facebook .sm-account-hero,.sm-editorial-facebook .sm-detail-footer {background:var(--sm-paper);}
+.sm-connection-disclosure summary {cursor:pointer;color:var(--sm-ink);font-size:.86rem;font-weight:700;}
+.sm-connection-disclosure[open] summary {margin-bottom:9px;}
+.sm-editorial-facebook .sm-tool-grid a>.material-symbols-outlined,.sm-owner-fields .material-symbols-outlined {overflow:hidden;white-space:nowrap;}
+@media(max-width:850px) {
+  .sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(2),
+  .sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(3){display:none;}
+}
+@media(min-width:1120px) {
+  .sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,1.55fr) minmax(285px,1fr);}
+  .sm-editorial-facebook .sm-account-detail {position:sticky;top:4.75rem;}
+}
+@media(min-width:1370px) {
+  .sm-editorial-facebook .sm-tool-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:390px){
+  .sm-directory-selected {display:none;}
+  .sm-editorial-facebook .sm-directory-page {gap:5px;}
+}
