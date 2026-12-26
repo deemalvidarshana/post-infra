@@ -805,7 +805,7 @@ export default function QueuePage() {
         <div role="table" aria-label="Queued Videos" className="sm-ql-table">
           <div role="row" className="sm-ql-row sm-ql-columns">
             <span role="columnheader">Video</span><span role="columnheader">Status</span><span role="columnheader">Scheduled / Completed</span>
-            <span role="columnheader">Story</span><span role="columnheader">Caption</span><span role="columnheader">Actions</span><span role="columnheader">Source Link</span>
+            <span role="columnheader">Story</span><span role="columnheader">Caption</span><span role="columnheader">Actions</span>
           </div>
           {ledgerJobs.map((job) => (
             <div key={job.id} role="row" className="sm-ql-row sm-ql-data">
@@ -846,9 +846,9 @@ export default function QueuePage() {
                     type="button"
                     onClick={() => handlePauseJob(job.id)}
                     disabled={pausingJobId === job.id}
-                    className="sm-q-button"
+                    className="sm-q-button sm-ql-icon-button" aria-label={(pausingJobId === job.id ? "Pausing job #" : "Pause job #") + job.id} title="Pause video"
                   >
-                    {pausingJobId === job.id ? "Pausing" : "Pause"}
+                    <QueueLedgerIcon kind="pause" />
                   </button>
                 )}
                 {job.status === "Paused" && (
@@ -864,9 +864,9 @@ export default function QueuePage() {
                       type="button"
                       onClick={() => handleStartJob(job.id, job.scheduledFor)}
                       disabled={startingJobId === job.id}
-                      className="sm-q-button"
+                      className="sm-q-button sm-ql-icon-button" aria-label={(startingJobId === job.id ? "Starting job #" : "Start job #") + job.id} title="Start video"
                     >
-                      {startingJobId === job.id ? "Starting" : "Start"}
+                      <QueueLedgerIcon kind="play" />
                     </button>
                   </>
                 )}
@@ -874,9 +874,9 @@ export default function QueuePage() {
                   <button
                     onClick={() => handleRetryJob(job.id)}
                     disabled={isSubmitting}
-                    className="sm-q-button"
+                    className="sm-q-button sm-ql-icon-button" type="button" aria-label={"Retry job #" + job.id} title="Retry video"
                   >
-                    Retry
+                    <QueueLedgerIcon kind="retry" />
                   </button>
                 )}
                 <button
@@ -889,9 +889,7 @@ export default function QueuePage() {
                 >
                   <QueueLedgerIcon kind="delete" />
                 </button>
-              </div>
-              <div role="cell" data-label="Source Link" className="sm-ql-source">
-                {job.videoSourceUrl ? <a href={job.videoSourceUrl} target="_blank" rel="noopener noreferrer" aria-label={"Open " + sourcePlatform + " source video for job #" + job.id} title="Open source video" className="sm-q-button"><QueueLedgerIcon kind="link" /></a> : <span>—</span>}
+                {job.videoSourceUrl ? <a href={job.videoSourceUrl} target="_blank" rel="noopener noreferrer" aria-label={"Open " + sourcePlatform + " source video for job #" + job.id} title="Open source video" className="sm-q-button sm-ql-icon-button sm-ql-source-icon"><QueueLedgerIcon kind="link" /></a> : <span>—</span>}
               </div>
             </div>
           ))}
@@ -958,9 +956,9 @@ function queueStatusGroup(status: string): Exclude<QueueFilter, "All"> {
   }
 }
 
-function QueueLedgerIcon({ kind }: { kind: "video" | "link" | "delete" }) {
+function QueueLedgerIcon({ kind }: { kind: "video" | "link" | "delete" | "pause" | "play" | "retry" }) {
   return <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.65" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-    <path d={kind === "delete" ? "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" : kind === "video" ? "M3 5h18v14H3z M10 9l5 3-5 3z" : "M13 5h6v6m0-6-9 9m7-2v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h6"} />
+    <path d={kind === "pause" ? "M9 5v14m6-14v14" : kind === "play" ? "M8 5l12 7-12 7z" : kind === "retry" ? "M4 11a8 8 0 1 1 2.3 6M4 6v5h5" : kind === "delete" ? "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" : kind === "video" ? "M3 5h18v14H3z M10 9l5 3-5 3z" : "M13 5h6v6m0-6-9 9m7-2v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h6"} />
   </svg>;
 }
 
