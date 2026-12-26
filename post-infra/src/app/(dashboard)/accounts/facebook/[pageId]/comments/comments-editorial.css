@@ -23,6 +23,10 @@
 .sm-ar-fields-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
 .sm-editorial .sm-editorial-replies .sm-ar-fields-row input {padding-inline:10px;}
 .sm-editorial .sm-editorial-replies .sm-ar-field input.sm-ar-mono {font-family:var(--stitch-mono,"Spline Sans Mono",monospace);font-size:12px;}
+.sm-ar-reply-like {display:flex;align-items:flex-start;gap:8px;color:var(--sm-ink);cursor:pointer;font-size:12px;line-height:16px;}
+.sm-ar-reply-like input {width:16px;height:16px;flex:none;accent-color:var(--sm-accent);}
+.sm-ar-reply-like > span {display:grid;gap:2px;}
+.sm-ar-reply-like > span > span {color:var(--ar-muted);}
 .sm-ar-save {display:flex;justify-content:flex-end;padding-top:12px;border-top:1px solid var(--sm-line);}
 .sm-ar-button {display:inline-flex;align-items:center;justify-content:center;flex:none;padding:6px 12px;border:1px solid var(--sm-line);border-radius:4px;background:var(--sm-paper);color:var(--sm-ink);font:700 12px/16px var(--stitch-sans,"PT Sans",sans-serif);white-space:nowrap;cursor:pointer;}
 .sm-ar-button:hover:not(:disabled),.sm-ar-refresh:hover:not(:disabled) {background:var(--ar-soft);}

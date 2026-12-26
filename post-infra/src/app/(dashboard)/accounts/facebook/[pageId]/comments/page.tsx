@@ -9,6 +9,7 @@ interface AutoReplySettings {
   userId: string;
   pageId: string;
   enabled: boolean;
+  autoLikeAfterReply?: boolean;
   mode: "ManualApproval" | "Auto";
   prompt: string;
   tone: string;
@@ -47,6 +48,7 @@ const DEFAULT_SETTINGS: AutoReplySettings = {
   userId: "",
   pageId: "",
   enabled: false,
+  autoLikeAfterReply: false,
   mode: "ManualApproval",
   prompt: "Reply as the Facebook Page. Be helpful, natural, and short. Answer only what the commenter asked. Do not mention that you are AI.",
   tone: "Friendly",
@@ -380,6 +382,16 @@ function AutoRepliesWorkspace({ page }: { page: PageOption }) {
             <label className="sm-ar-field">
               <span>Manual approval keywords</span>
               <input value={settings.escalationKeywords || ""} onChange={(event) => setSettings({ ...settings, escalationKeywords: event.target.value })} placeholder="complaint, angry, refund" />
+            </label>
+
+            <label className="sm-ar-reply-like">
+              <input type="checkbox" checked={settings.autoLikeAfterReply ?? false}
+                onChange={(event) => setSettings({ ...settings, autoLikeAfterReply: event.target.checked })}
+                aria-describedby="auto-like-description" />
+              <span>
+                <strong>Like comments after replying</strong>
+                <span id="auto-like-description">Like a comment only after a successful reply, on this Page only.</span>
+              </span>
             </label>
 
             <div className="sm-ar-save">
