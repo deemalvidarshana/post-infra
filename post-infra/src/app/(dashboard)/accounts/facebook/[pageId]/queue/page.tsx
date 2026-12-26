@@ -264,6 +264,22 @@ export default function QueuePage() {
     void loadData(userId);
   }, [loadData, sourcePlatform, userId]);
 
+  const scheduleStorageKey = routePageId && userId.trim()
+    ? lastScheduleKey(userId.trim(), routePageId, sourcePlatform)
+    : "";
+
+  useEffect(() => {
+    if (!scheduleStorageKey) return;
+    const timer = window.setTimeout(() => {
+      const saved = readLastSchedule(scheduleStorageKey);
+      const startAt = saved?.startAt ?? getDefaultStartAt();
+      const count = saved?.dailyPostCount ?? DEFAULT_DAILY_POST_COUNT;
+      setScheduleForm({ dailyPostCount: String(count), startAt });
+      setDailyTimes(saved?.dailyTimes ?? getDefaultDailyTimes(count, startAt));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [scheduleStorageKey]);
+
   const getSchedulePayload = () => {
     const dailyPostCount = Number(scheduleForm.dailyPostCount);
     if (!Number.isInteger(dailyPostCount) || dailyPostCount < 1 || dailyPostCount > 48) {
@@ -341,6 +357,13 @@ export default function QueuePage() {
         return;
       }
 
+      if ((data.queuedCount ?? data.jobs?.length ?? 0) > 0) {
+        saveLastSchedule(lastScheduleKey(userId.trim(), routePageId, sourcePlatform), {
+          dailyPostCount: schedulePayload.dailyPostCount,
+          startAt: scheduleForm.startAt,
+          dailyTimes: schedulePayload.dailyTimes,
+        });
+      }
       setJobs((previousJobs) => mergeJobsById(previousJobs, data.jobs || []));
       setMessage(data.message || `Queued ${data.queuedCount ?? 0} ${sourcePlatform} video(s).`);
       await loadJobs(userId);
@@ -1035,6 +1058,39 @@ function formatCaption(caption: string | undefined, sourcePlatform: SourcePlatfo
   }
 
   return sourcePlatform === "RedNote" ? "" : "No caption";
+}
+
+interface LastQueueSchedule {
+  dailyPostCount: number;
+  startAt: string;
+  dailyTimes: string[];
+}
+
+function lastScheduleKey(owner: string, page: string, platform: SourcePlatform) {
+  return "smapi-last-queue-schedule-v1:" + JSON.stringify([owner, page, platform]);
+}
+
+function readLastSchedule(key: string): LastQueueSchedule | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? "null") as Partial<LastQueueSchedule> | null;
+    if (!saved || typeof saved.dailyPostCount !== "number" || !Number.isInteger(saved.dailyPostCount)
+      || saved.dailyPostCount < 1 || saved.dailyPostCount > 48
+      || typeof saved.startAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(saved.startAt)
+      || !Number.isFinite(Date.parse(saved.startAt))
+      || !Array.isArray(saved.dailyTimes) || saved.dailyTimes.length !== saved.dailyPostCount
+      || !saved.dailyTimes.every((time) => typeof time === "string" && isValidDailyTime(time))) return null;
+    return { dailyPostCount: saved.dailyPostCount, startAt: saved.startAt, dailyTimes: saved.dailyTimes };
+  } catch {
+    return null;
+  }
+}
+
+function saveLastSchedule(key: string, value: LastQueueSchedule) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Saving a browser preference must not affect an accepted schedule.
+  }
 }
 
 function getDefaultStartAt() {
