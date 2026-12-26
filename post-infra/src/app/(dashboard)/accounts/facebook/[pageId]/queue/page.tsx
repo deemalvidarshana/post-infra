@@ -687,228 +687,104 @@ export default function QueuePage() {
     setDailyTimes((currentTimes) => currentTimes.map((time, currentIndex) => currentIndex === index ? value : time));
   };
 
+  function pageToolLink(tool: "comments" | "apify" | "rednote") {
+    const href = "/accounts/facebook/" + encodeURIComponent(routePageId) + "/" + tool;
+    return userId.trim() ? href + "?userId=" + encodeURIComponent(userId.trim()) : href;
+  }
+
   return (
     <div className="sm-editorial-queue space-y-8 animate-in fade-in duration-700">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <Link href="/accounts/facebook" className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-white transition-colors mb-4">
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
-            Facebook Pages
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{selectedPage?.pageName || "Facebook Page"} Video Upload Queue</h1>
-          <p className="mt-1 text-sm text-neutral-400">Page ID: {routePageId}</p>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <label className="sr-only" htmlFor="queue-source-platform">Source Platform</label>
-          <select
-            id="queue-source-platform"
-            value={sourcePlatform}
-            onChange={(event) => setSourcePlatform(event.target.value as SourcePlatform)}
-            className="w-full sm:w-40 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm font-semibold text-white focus:border-blue-500 focus:outline-none"
-          >
-            <option value="Facebook">Facebook</option>
-            <option value="TikTok">TikTok</option>
-            <option value="RedNote">RedNote</option>
-          </select>
-          <input
-            value={userId}
-            onChange={(event) => setUserId(event.target.value)}
-            className="w-full sm:w-56 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            placeholder="User ID"
-          />
-          <button
-            type="button"
-            onClick={() => loadData()}
-            disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-sm">sync</span>
-            {isLoading ? "Loading" : "Load Data"}
-          </button>
-        </div>
-      </header>
-
-      <form onSubmit={handleSubmit} className="sm-queue-config">
-        <section className="glass-panel p-6 rounded-xl border border-white/5 space-y-5">
-          <div>
-            <h2 className="text-xl font-bold text-white">Page Access</h2>
-            <p className="mt-1 text-sm text-neutral-400">Confirm the Facebook Page ID, token, and source platform used for publishing.</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="space-y-2">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Facebook Page ID</span>
-              <input
-                value={pageForm.pageId}
-                onChange={(event) => setPageForm({ ...pageForm, pageId: event.target.value })}
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-              />
-              {userId.trim() && !isLoading && pages.length === 0 && (
-                <span className="block text-xs text-amber-300">
-                  No connected pages found for this User ID. Check the User ID or load pages from Facebook Accounts.
-                </span>
-              )}
-            </label>
-
-            <label className="space-y-2">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Graph API Version</span>
-              <input
-                value={publishForm.graphApiVersion}
-                onChange={(event) => setPublishForm({ ...publishForm, graphApiVersion: event.target.value })}
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-                placeholder="v24.0"
-              />
-            </label>
-          </div>
-
-          <label className="space-y-2 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Page Access Token</span>
-            <textarea
-              rows={3}
-              value={pageForm.accessToken}
-              onChange={(event) => setPageForm({ ...pageForm, accessToken: event.target.value })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-              placeholder="EAAB..."
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={handleSavePageCredentials}
-            disabled={isSavingPage || !selectedPage}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/5 bg-white/5 px-4 py-3 text-xs font-bold text-white hover:bg-white/10 disabled:opacity-50"
-          >
-            {isSavingPage ? (
-              <>
-                <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <span className="material-symbols-outlined text-sm">save</span>
-                Save Page Details
-              </>
-            )}
-          </button>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-2">
-            <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3">
-              <p className="text-[10px] uppercase tracking-widest text-neutral-500 font-bold">Downloaded {sourcePlatform}</p>
-              <p className="mt-1 text-2xl font-bold text-white">{posts.length}</p>
+      <div className="sm-q-setup">
+        <header className="sm-q-heading sm-stitch-heading">
+          <nav aria-label="Breadcrumb" className="sm-q-breadcrumb">
+            <Link href="/accounts/facebook">Facebook</Link><span aria-hidden="true">/</span>
+            <span>{selectedPage?.pageName || "Facebook Page"}</span><span aria-hidden="true">/</span>
+            <span aria-current="page">Video Upload Queue</span>
+          </nav>
+          <div className="sm-q-heading-row">
+            <div>
+              <h1>Video Upload Queue</h1>
+              <p>{selectedPage?.pageName || routePageId} · Sync video sources, manage Page access, and set publishing times.</p>
             </div>
-            <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3">
-              <p className="text-[10px] uppercase tracking-widest text-neutral-500 font-bold">Ready To Queue</p>
-              <p className="mt-1 text-2xl font-bold text-blue-300">{queueablePosts.length}</p>
-            </div>
-            <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3">
-              <p className="text-[10px] uppercase tracking-widest text-neutral-500 font-bold">Queued To Reschedule</p>
-              <p className="mt-1 text-2xl font-bold text-amber-300">{reschedulableQueuedJobs.length}</p>
-            </div>
-            <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3">
-              <p className="text-[10px] uppercase tracking-widest text-neutral-500 font-bold">Daily Slots</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-300">{dailyTimes.length}</p>
+            <div className="sm-q-actions">
+              <Link className="sm-q-button" href={pageToolLink("comments")}>Auto Replies</Link>
+              <Link className="sm-q-button" href={pageToolLink("apify")}>Reels Scraper</Link>
+              <Link className="sm-q-button" href={pageToolLink("rednote")}>RedNote</Link>
             </div>
           </div>
-        </section>
+        </header>
 
-        <section className="glass-panel p-6 rounded-xl border border-white/5 space-y-5">
-          <div>
-            <h2 className="text-xl font-bold text-white">Daily Schedule</h2>
-            <p className="mt-1 text-sm text-neutral-400">Queue only downloaded {sourcePlatform} videos at the selected daily publish times.</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <label className="space-y-2">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Daily Post Count</span>
-              <input
-                required
-                min="1"
-                max="48"
-                type="number"
-                value={scheduleForm.dailyPostCount}
-                onChange={(event) => handleDailyPostCountChange(event.target.value)}
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-              />
-              <span className="block text-xs text-neutral-500">This creates the same number of publish time slots below.</span>
-            </label>
-            <label className="space-y-2">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Start At</span>
-              <input
-                required
-                type="datetime-local"
-                value={scheduleForm.startAt}
-                onChange={(event) => setScheduleForm({ ...scheduleForm, startAt: event.target.value })}
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-              />
-            </label>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400">Daily Publish Times</span>
-              <span className="text-[10px] uppercase tracking-widest text-neutral-500">{dailyTimes.length} slots</span>
+        <form onSubmit={handleSubmit} className="sm-queue-config" aria-label="Queue configuration">
+          <section aria-labelledby="sm-q-access">
+            <h2 id="sm-q-access">Source &amp; Page Access</h2>
+            <div className="sm-q-fields sm-q-source">
+              <label><span>User ID</span>
+                <input value={userId} onChange={(event) => setUserId(event.target.value)} placeholder="User ID" />
+              </label>
+              <label><span>Source Platform</span>
+                <select id="queue-source-platform" value={sourcePlatform} onChange={(event) => setSourcePlatform(event.target.value as SourcePlatform)}>
+                  <option value="Facebook">Facebook</option><option value="TikTok">TikTok</option><option value="RedNote">RedNote</option>
+                </select>
+              </label>
+              <button type="button" onClick={() => loadData()} disabled={isLoading} className="sm-q-button sm-q-sync">
+                {isLoading ? "Syncing…" : "Sync"}
+              </button>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {dailyTimes.map((time, index) => (
-                <label key={`${index}-${dailyTimes.length}`} className="space-y-1">
-                  <span className="text-[10px] uppercase tracking-widest text-neutral-500 font-bold">Time {index + 1}</span>
-                  <input
-                    required
-                    type="time"
-                    value={time}
-                    onChange={(event) => handleDailyTimeChange(index, event.target.value)}
-                    className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </label>
-              ))}
+            <div className="sm-q-fields sm-q-credentials">
+              <label><span>Facebook Page ID</span>
+                <input value={pageForm.pageId} onChange={(event) => setPageForm({ ...pageForm, pageId: event.target.value })} />
+              </label>
+              <label><span>Graph API Version</span>
+                <input value={publishForm.graphApiVersion} onChange={(event) => setPublishForm({ ...publishForm, graphApiVersion: event.target.value })} placeholder="v24.0" />
+              </label>
+              <label><span>Page Access Token</span>
+                <input type="password" autoComplete="off" value={pageForm.accessToken} onChange={(event) => setPageForm({ ...pageForm, accessToken: event.target.value })} placeholder="EAAB…" />
+              </label>
             </div>
-            {schedulePreview && (
-              <p className="text-xs text-neutral-500">Schedule slots: {schedulePreview}</p>
-            )}
-          </div>
-
-          <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-4 text-sm text-neutral-300">
-            This page uses the already downloaded video files from the scraper page and publishes them with their saved captions. It does not download videos again.
-          </div>
-
-          <label className="flex items-start gap-3 rounded-lg border border-white/5 bg-black/30 px-4 py-4 text-sm text-neutral-300">
-            <input
-              type="checkbox"
-              checked={includeQueued}
-              onChange={(event) => setIncludeQueued(event.target.checked)}
-              className="mt-1 h-4 w-4 accent-blue-500"
-            />
-            <span>
-              <span className="block font-bold text-white">Reschedule already queued jobs into this schedule</span>
-              <span className="block text-xs text-neutral-500">Existing queued jobs will be rescheduled from Start At using the selected daily publish times.</span>
-            </span>
-          </label>
-
-          <button
-            type="submit"
-            disabled={isSubmitting || queueActionCount === 0}
-            className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50 shadow-lg shadow-blue-600/20"
-          >
-            {isSubmitting ? (
-              <>
-                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                Queueing...
-              </>
-            ) : (
-                <>
-                  <span className="material-symbols-outlined text-sm">publish</span>
-                {includeQueued ? "Reschedule" : "Queue"} {queueActionCount} {sourcePlatform} Video{queueActionCount === 1 ? "" : "s"}
-                </>
-            )}
-          </button>
-
-          {message && (
-            <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
-              {message}
+            {userId.trim() && !isLoading && pages.length === 0 && <p className="sm-q-notice">No connected pages found for this User ID.</p>}
+            <div className="sm-q-panel-action">
+              <button type="button" onClick={handleSavePageCredentials} disabled={isSavingPage || !selectedPage} className="sm-q-button sm-q-primary">
+                {isSavingPage ? "Saving…" : "Save Page Details"}
+              </button>
             </div>
-          )}
-        </section>
-      </form>
+          </section>
+
+          <section aria-labelledby="sm-q-schedule">
+            <h2 id="sm-q-schedule">Daily Schedule</h2>
+            <div className="sm-q-fields sm-q-scheduling">
+              <label><span>Daily Post Count</span>
+                <input required min="1" max="48" type="number" value={scheduleForm.dailyPostCount} onChange={(event) => handleDailyPostCountChange(event.target.value)} />
+              </label>
+              <label><span>Start At</span>
+                <input required type="datetime-local" value={scheduleForm.startAt} onChange={(event) => setScheduleForm({ ...scheduleForm, startAt: event.target.value })} />
+              </label>
+            </div>
+            <fieldset className="sm-q-time-group">
+              <legend>Time Slots <span>{dailyTimes.length}</span></legend>
+              <div className="sm-q-times">
+                {dailyTimes.map((time, index) => (
+                  <input key={index + "-" + dailyTimes.length} required type="time" aria-label={"Time " + (index + 1)} value={time} onChange={(event) => handleDailyTimeChange(index, event.target.value)} />
+                ))}
+              </div>
+              {schedulePreview && <p className="sm-q-note">Schedule slots: {schedulePreview}</p>}
+            </fieldset>
+            <label className="sm-q-check"><input type="checkbox" checked={includeQueued} onChange={(event) => setIncludeQueued(event.target.checked)} /><span>Reschedule existing queued jobs from Start At</span></label>
+            <p className="sm-q-note">Uses downloaded {sourcePlatform} videos and their saved captions. Does not download them again.</p>
+            <div className="sm-q-panel-action">
+              <button type="submit" disabled={isSubmitting || queueActionCount === 0} className="sm-q-button sm-q-primary">
+                {isSubmitting ? "Queueing…" : (includeQueued ? "Reschedule" : "Queue") + " " + queueActionCount + " " + sourcePlatform + " Video" + (queueActionCount === 1 ? "" : "s")}
+              </button>
+            </div>
+          </section>
+          <dl className="sm-q-counts" aria-label="Queue setup counts">
+            <div><dt>Downloaded {sourcePlatform}</dt><dd>{posts.length}</dd></div>
+            <div><dt>Ready to queue</dt><dd>{queueablePosts.length}</dd></div>
+            <div><dt>Queued to reschedule</dt><dd>{reschedulableQueuedJobs.length}</dd></div>
+            <div><dt>Daily slots</dt><dd>{dailyTimes.length}</dd></div>
+          </dl>
+          {message && <p className="sm-q-message" role="status">{message}</p>}
+        </form>
+      </div>
 
       <section className="sm-queue-ledger glass-panel p-6 rounded-xl border border-white/5">
         <div className="flex flex-col gap-3 mb-4 md:flex-row md:items-center md:justify-between">
