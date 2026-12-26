@@ -665,7 +665,7 @@ export default function FacebookApifyPage() {
             <h2 className="text-xl font-bold text-white">View Logs</h2>
             <p className="mt-1 text-sm text-neutral-400">Saved Facebook and TikTok URLs from recent Apify scraper runs.</p>
           </div>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="sm-acquisition-actions flex flex-wrap items-center gap-2">
             <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleLogPosts.length} stored / {uploadableLogPosts.length} ready / {stoppableLogPosts.length} running</span>
             <button
               type="button"
@@ -717,7 +717,7 @@ export default function FacebookApifyPage() {
 
         {visibleLogPosts.length > 0 ? (
           <div className="rounded-lg border border-white/5">
-            <div className="hidden md:grid grid-cols-[minmax(240px,0.9fr)_minmax(320px,1.35fr)_180px_120px_44px] gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
+            <div className="sm-acquisition-table-head gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
               <span>Post URL</span>
               <span>Caption</span>
               <span>Local Download</span>
@@ -725,7 +725,7 @@ export default function FacebookApifyPage() {
               <span className="sr-only">Actions</span>
             </div>
             {visibleLogPosts.slice(0, 30).map((post) => (
-              <div key={post.permalinkUrl} className="relative grid grid-cols-1 md:grid-cols-[minmax(240px,0.9fr)_minmax(320px,1.35fr)_180px_120px_44px] gap-3 md:gap-4 bg-black/20 px-4 py-3 border-t border-white/5">
+              <div key={post.permalinkUrl} className="relative sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-3 border-t border-white/5">
                 <div className="min-w-0 flex items-center gap-3">
                   <span className={`material-symbols-outlined text-sm ${isTikTokPost(post) ? 'text-pink-300' : 'text-blue-400'}`}>
                     {isTikTokPost(post) ? 'music_note' : 'link'}

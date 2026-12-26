@@ -592,7 +592,7 @@ export default function RedNoteDownloaderPage() {
         </div>
 
         <div className="rounded-lg border border-white/5 overflow-hidden">
-          <div className="hidden md:grid grid-cols-[minmax(220px,0.9fr)_minmax(240px,360px)_130px_160px_130px_124px] gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
+          <div className="sm-acquisition-table-head gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
             <span>Link</span>
             <span>Caption</span>
             <span>Status</span>
@@ -602,7 +602,7 @@ export default function RedNoteDownloaderPage() {
           </div>
 
           {downloads.length > 0 ? downloads.map((post) => (
-            <div key={post.id} className="grid grid-cols-1 md:grid-cols-[minmax(220px,0.9fr)_minmax(240px,360px)_130px_160px_130px_124px] gap-3 md:gap-4 bg-black/20 px-4 py-4 border-t border-white/5">
+            <div key={post.id} className="sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-4 border-t border-white/5">
               <div className="min-w-0 flex items-center gap-3">
                 <span className="material-symbols-outlined text-rose-300 text-sm">link</span>
                 <a href={post.permalinkUrl} target="_blank" rel="noreferrer" className="truncate text-sm text-neutral-200 hover:text-white">

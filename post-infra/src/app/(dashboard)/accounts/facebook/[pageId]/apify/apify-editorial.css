@@ -1,3 +1,13 @@
 .sm-editorial-reels .sm-acquisition-form,.sm-editorial-reels .sm-acquisition-queue {padding:clamp(14px,2.2vw,22px);min-width:0;}
 .sm-editorial-reels .sm-acquisition-form :is(textarea,input) {max-width:100%;}
 .sm-editorial-reels .sm-acquisition-queue :is(thead,header) {border-bottom:1px solid var(--sm-line);}
+
+.sm-editorial-reels .sm-acquisition-queue {container: sm-acquisition / inline-size;}
+.sm-editorial-reels .sm-acquisition-table-head {display:none;}
+.sm-editorial-reels .sm-acquisition-table-row {grid-template-columns:minmax(0,1fr);}
+.sm-editorial-reels .sm-acquisition-table-row>* {min-width:0;}
+.sm-editorial-reels .sm-acquisition-actions {min-width:0;}
+.sm-editorial-reels .sm-acquisition-actions .material-symbols-outlined {width:1rem;flex:0 0 1rem;overflow:hidden;}
+@container sm-acquisition (min-width: 820px) {
+  .sm-editorial-reels .sm-acquisition-table-head,.sm-editorial-reels .sm-acquisition-table-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(110px,.7fr) minmax(105px,.62fr) 42px;}
+}

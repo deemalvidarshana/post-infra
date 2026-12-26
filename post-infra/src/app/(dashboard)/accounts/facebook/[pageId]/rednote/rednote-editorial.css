@@ -1,3 +1,13 @@
 .sm-editorial-rednote .sm-acquisition-form,.sm-editorial-rednote .sm-acquisition-queue {padding:clamp(14px,2.2vw,22px);min-width:0;}
 .sm-editorial-rednote .sm-acquisition-form :is(textarea,input) {max-width:100%;}
 .sm-editorial-rednote .sm-acquisition-queue :is(thead,header) {border-bottom:1px solid var(--sm-line);}
+
+.sm-editorial-rednote .sm-acquisition-queue {container: sm-acquisition / inline-size;}
+.sm-editorial-rednote .sm-acquisition-table-head {display:none;}
+.sm-editorial-rednote .sm-acquisition-table-row {grid-template-columns:minmax(0,1fr);}
+.sm-editorial-rednote .sm-acquisition-table-row>* {min-width:0;}
+.sm-editorial-rednote .sm-acquisition-actions {min-width:0;}
+.sm-editorial-rednote .sm-acquisition-actions .material-symbols-outlined {width:1rem;flex:0 0 1rem;overflow:hidden;}
+@container sm-acquisition (min-width: 820px) {
+  .sm-editorial-rednote .sm-acquisition-table-head,.sm-editorial-rednote .sm-acquisition-table-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(90px,.65fr) minmax(0,.85fr) minmax(105px,.72fr) minmax(112px,.78fr);}
+}
