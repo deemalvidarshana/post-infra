@@ -1,5 +1,6 @@
 "use client";
 
+import './queue-editorial.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -687,7 +688,7 @@ export default function QueuePage() {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
+    <div className="sm-editorial-queue space-y-8 animate-in fade-in duration-700">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Link href="/accounts/facebook" className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-white transition-colors mb-4">
@@ -727,7 +728,7 @@ export default function QueuePage() {
         </div>
       </header>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-[1.1fr_0.9fr] gap-6">
+      <form onSubmit={handleSubmit} className="sm-queue-config">
         <section className="glass-panel p-6 rounded-xl border border-white/5 space-y-5">
           <div>
             <h2 className="text-xl font-bold text-white">Page Access</h2>
@@ -909,7 +910,7 @@ export default function QueuePage() {
         </section>
       </form>
 
-      <section className="glass-panel p-6 rounded-xl border border-white/5">
+      <section className="sm-queue-ledger glass-panel p-6 rounded-xl border border-white/5">
         <div className="flex flex-col gap-3 mb-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">Queued Videos</h2>
