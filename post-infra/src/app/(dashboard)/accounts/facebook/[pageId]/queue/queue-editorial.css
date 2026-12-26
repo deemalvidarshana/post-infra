@@ -88,3 +88,11 @@
  .sm-ql-actions .sm-ql-icon-button {width:34px;height:34px;}
  .sm-ql-actions input {flex-basis:100%;}
 }
+
+.sm-ql-toolbar-actions {display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+.sm-q-button.sm-ql-send-bulk {min-height:30px;padding:3px 8px;gap:5px;font-size:12px;color:var(--sm-accent);}
+.sm-ql-badge[data-status="Sent to Facebook"] {background:#e4f2e8;color:#155c47;}
+.sm-ql-actions .sm-ql-send-icon {color:var(--sm-accent);}
+.sm-ql-actions .sm-ql-send-icon:hover:not(:disabled) {background:#e4f2e8;}
+.sm-ql-send-result {margin:0 0 12px;padding:8px 10px;border:1px solid var(--sm-line);border-radius:4px;background:var(--sm-paper);font-size:13px;}
+.sm-ql-send-result ul {padding-inline-start:18px;list-style:disc;margin-top:4px;}

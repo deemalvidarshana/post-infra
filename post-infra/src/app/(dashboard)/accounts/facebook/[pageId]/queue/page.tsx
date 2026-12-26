@@ -42,6 +42,8 @@ interface UploadJob {
   graphApiVersion: string;
   facebookVideoId?: string;
   facebookPostId?: string;
+  facebookScheduleStatus?: "pending" | "scheduled" | "needs_review" | null;
+  facebookScheduleMessage?: string | null;
   publishAsStory?: boolean;
   facebookStoryId?: string;
   storyPublishedAt?: string;
@@ -58,6 +60,15 @@ interface UploadJob {
 type SourcePlatform = "Facebook" | "TikTok" | "RedNote";
 const DEFAULT_DAILY_POST_COUNT = 6;
 const JOB_POLL_INTERVAL_MS = 30000;
+const FACEBOOK_SCHEDULE_BATCH_LIMIT = 100;
+const FACEBOOK_MIN_LEAD_MS = 10 * 60 * 1000;
+const FACEBOOK_MAX_LEAD_MS = 29 * 24 * 60 * 60 * 1000;
+
+interface FacebookScheduleResult {
+  id: number;
+  status: "pending" | "scheduled" | "rejected";
+  message: string;
+}
 
 export default function QueuePage() {
   const params = useParams<{ pageId: string }>();
@@ -69,6 +80,12 @@ export default function QueuePage() {
   const [pages, setPages] = useState<FacebookPageApi[]>([]);
   const [posts, setPosts] = useState<ScrapedPost[]>([]);
   const [jobs, setJobs] = useState<UploadJob[]>([]);
+  const [loadedLedgerScope, setLoadedLedgerScope] = useState("");
+  const [isSendingToFacebook, setIsSendingToFacebook] = useState(false);
+  const [facebookScheduleMessage, setFacebookScheduleMessage] = useState("");
+  const [facebookScheduleIssues, setFacebookScheduleIssues] = useState<FacebookScheduleResult[]>([]);
+  const facebookSendBusy = useRef(false);
+  const jobsRequestSequence = useRef(0);
   const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>("Facebook");
   const [pageForm, setPageForm] = useState({ pageId: routePageId, accessToken: "" });
   const [scheduleForm, setScheduleForm] = useState(() => ({ dailyPostCount: String(DEFAULT_DAILY_POST_COUNT), startAt: getDefaultStartAt() }));
@@ -105,9 +122,11 @@ export default function QueuePage() {
     return [...pageJobs].sort((first, second) => compareSchedule(first, second));
   }, [jobs, routePageId]);
   const [ledgerFilter, setLedgerFilter] = useState<QueueFilter>("All");
-  const ledgerCounts = { All: visibleJobs.length, Queued: 0, Processing: 0, Published: 0, Failed: 0, Paused: 0, Other: 0 };
-  visibleJobs.forEach((job) => { ledgerCounts[queueStatusGroup(job.status)] += 1; });
-  const ledgerJobs = ledgerFilter === "All" ? visibleJobs : visibleJobs.filter((job) => queueStatusGroup(job.status) === ledgerFilter);
+  const ledgerCounts = { All: visibleJobs.length, Queued: 0, "Sent to Facebook": 0, Processing: 0, Published: 0, Failed: 0, Paused: 0, Other: 0 };
+  visibleJobs.forEach((job) => { ledgerCounts[queueStatusGroup(job)] += 1; });
+  const ledgerJobs = ledgerFilter === "All" ? visibleJobs : visibleJobs.filter((job) => queueStatusGroup(job) === ledgerFilter);
+  const facebookScheduleCandidates = ledgerJobs.filter((job) => canSendToFacebook(job));
+  const hasManagedFacebookJobs = visibleJobs.some(isManagedByFacebookSchedule);
 
   const storyToggleableJobs = useMemo(
     () => visibleJobs.filter(canChangeStoryPublishing),
@@ -134,6 +153,7 @@ export default function QueuePage() {
   );
   const reschedulableQueuedJobs = useMemo(
     () => visibleJobs.filter((job) => job.status === "Queued"
+      && !isManagedByFacebookSchedule(job)
       && job.facebookPostUrlId
       && downloadedPostIds.has(job.facebookPostUrlId)
       && !publishedPostIds.has(job.facebookPostUrlId)),
@@ -149,6 +169,10 @@ export default function QueuePage() {
 
     setIsLoading(true);
     setMessage("");
+    setLoadedLedgerScope("");
+    setFacebookScheduleMessage("");
+    setFacebookScheduleIssues([]);
+    const requestSequence = ++jobsRequestSequence.current;
     let effectiveUserId = nextUserId.trim();
     let effectivePageId = routePageId;
     window.localStorage.setItem("smapi_user_id", effectiveUserId);
@@ -192,7 +216,12 @@ export default function QueuePage() {
         accessToken: currentPage?.accessToken || ""
       });
       setPosts(Array.isArray(postsData) ? (postsData as ScrapedPost[]).filter((post) => isDownloadedPlatformVideo(post, sourcePlatform)) : []);
-      setJobs(Array.isArray(jobsData) ? uniqueJobsById(jobsData) : []);
+      if (requestSequence === jobsRequestSequence.current) {
+        setJobs(Array.isArray(jobsData) ? uniqueJobsById(jobsData) : []);
+        if (jobsResponse.ok && Array.isArray(jobsData)) {
+          setLoadedLedgerScope(lastScheduleKey(effectiveUserId, effectivePageId, sourcePlatform));
+        }
+      }
     } catch {
       setMessage("Could not load queue data from the backend.");
     } finally {
@@ -201,11 +230,13 @@ export default function QueuePage() {
   }, [routePageId, router, sourcePlatform, userId]);
 
   const loadJobs = useCallback(async (nextUserId = userId) => {
+    const requestSequence = ++jobsRequestSequence.current;
     try {
       const response = await fetch(`/api/smapi/FacebookReelUploads/${encodeURIComponent(nextUserId.trim())}?pageId=${encodeURIComponent(routePageId)}&platform=${encodeURIComponent(sourcePlatform)}`);
       const data = await response.json();
-      if (Array.isArray(data)) {
+      if (response.ok && Array.isArray(data) && requestSequence === jobsRequestSequence.current) {
         setJobs(uniqueJobsById(data));
+        setLoadedLedgerScope(lastScheduleKey(nextUserId.trim(), routePageId, sourcePlatform));
       }
     } catch {
       // Polling failures are ignored so the active form stays usable.
@@ -218,7 +249,7 @@ export default function QueuePage() {
     }
 
     const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") {
+      if (document.visibilityState !== "visible" || facebookSendBusy.current || isLoading) {
         return;
       }
 
@@ -226,7 +257,7 @@ export default function QueuePage() {
     }, JOB_POLL_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [loadJobs, userId]);
+  }, [isLoading, loadJobs, userId]);
 
   useEffect(() => {
     if (routeUserId && appliedRouteUserId.current !== routeUserId) {
@@ -330,7 +361,76 @@ export default function QueuePage() {
     return () => { active = false; abort.abort(); window.clearTimeout(timeout); };
   }, [routePageId, scheduleOwner, schedulePageToken, scheduleStorageKey, sourcePlatform]);
 
-  const scheduleControlsDisabled = !isScheduleReady || isSubmitting;
+  const scheduleControlsDisabled = !isScheduleReady || isSubmitting || isSendingToFacebook;
+  const facebookSendDisabled = !schedulePageToken || !scheduleStorageKey || loadedLedgerScope !== scheduleStorageKey
+    || isLoading || isSubmitting || isSendingToFacebook || isSavingPage || isDeletingAllVideos || deletingJobId !== null
+    || startingJobId !== null || pausingJobId !== null || isSavingAllStories || storySavingJobId !== null;
+
+  async function handleSendToFacebook(candidates: UploadJob[], bulk = false) {
+    if (facebookSendDisabled || facebookSendBusy.current || !schedulePageToken) return;
+    const eligible = candidates.filter((job) => canSendToFacebook(job));
+    if (!eligible.length) return;
+    const prompt = eligible.length === 1
+      ? "Send Reel #" + eligible[0].id + " to Facebook for " + formatDateTime(eligible[0].scheduledFor) + "?"
+      : "Send " + eligible.length + " eligible Reels to Facebook at their current scheduled times?";
+    const outsideWindow = bulk ? visibleJobs.filter((job) =>
+      job.status === "Queued" && !isManagedByFacebookSchedule(job) && !isInFacebookScheduleWindow(job)).length : 0;
+    const untouched = outsideWindow
+      ? "\n" + outsideWindow + (outsideWindow === 1 ? " job stays" : " jobs stay") + " queued with unchanged dates outside Facebook’s window."
+      : "";
+    if (!window.confirm(prompt + untouched + "\n\nFacebook will schedule the Reels, not publish them now. Stories, if enabled, still publish separately at the scheduled time.")) return;
+
+    facebookSendBusy.current = true;
+    ++jobsRequestSequence.current;
+    setIsSendingToFacebook(true);
+    setFacebookScheduleIssues([]);
+    setFacebookScheduleMessage("Sending " + eligible.length + (eligible.length === 1 ? " Reel" : " Reels") + " to Facebook…");
+    const results: FacebookScheduleResult[] = [];
+    let interrupted = false;
+    try {
+      for (let offset = 0; offset < eligible.length; offset += FACEBOOK_SCHEDULE_BATCH_LIMIT) {
+        const batch = eligible.slice(offset, offset + FACEBOOK_SCHEDULE_BATCH_LIMIT);
+        const response = await fetch("/api/smapi/FacebookReelUploads/facebook-schedule", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + schedulePageToken },
+          body: JSON.stringify({ userId: scheduleOwner, pageId: routePageId, jobIds: batch.map((job) => job.id) }),
+        });
+        const data = await response.json().catch(() => null) as { results?: unknown; message?: string } | null;
+        if (!response.ok || !Array.isArray(data?.results)) {
+          setFacebookScheduleMessage(data?.message || "The request result could not be confirmed. Check the updated job statuses before retrying.");
+          interrupted = true;
+          break;
+        }
+        const batchResults = getFacebookScheduleResults(data.results, batch);
+        results.push(...batchResults);
+        const byJob = new Map(batchResults.map((item) => [item.id, item]));
+        setJobs((previous) => previous.map((job) => {
+          const result = byJob.get(job.id);
+          if (result?.status !== "scheduled" && result?.status !== "pending") return job;
+          return { ...job, facebookScheduleStatus: result.status, facebookScheduleMessage: result.message };
+        }));
+        if (batchResults.length !== batch.length) {
+          interrupted = true;
+          setFacebookScheduleMessage("Some job results could not be confirmed. Check the updated job statuses before retrying.");
+          break;
+        }
+      }
+    } catch {
+      interrupted = true;
+      setFacebookScheduleMessage("The request was interrupted. Check the updated job statuses before retrying.");
+    } finally {
+      const scheduled = results.filter((item) => item.status === "scheduled").length;
+      const pending = results.filter((item) => item.status === "pending").length;
+      const rejected = results.filter((item) => item.status === "rejected");
+      const summary = [scheduled ? scheduled + " scheduled on Facebook." : "", pending ? pending + " awaiting Facebook confirmation." : "",
+        rejected.length ? rejected.length + " not sent." : ""].filter(Boolean).join(" ");
+      setFacebookScheduleIssues(rejected);
+      if (summary) setFacebookScheduleMessage((current) => interrupted ? summary + " " + current : summary);
+      await loadJobs(scheduleOwner);
+      facebookSendBusy.current = false;
+      setIsSendingToFacebook(false);
+    }
+  }
 
   const getSchedulePayload = () => {
     const dailyPostCount = Number(scheduleForm.dailyPostCount);
@@ -793,14 +893,14 @@ export default function QueuePage() {
             <h2 id="sm-q-access">Source &amp; Page Access</h2>
             <div className="sm-q-fields sm-q-source">
               <label><span>User ID</span>
-                <input value={userId} onChange={(event) => setUserId(event.target.value)} placeholder="User ID" />
+                <input value={userId} onChange={(event) => setUserId(event.target.value)} placeholder="User ID" disabled={isSendingToFacebook} />
               </label>
               <label><span>Source Platform</span>
-                <select id="queue-source-platform" value={sourcePlatform} onChange={(event) => setSourcePlatform(event.target.value as SourcePlatform)}>
+                <select id="queue-source-platform" disabled={isSendingToFacebook} value={sourcePlatform} onChange={(event) => setSourcePlatform(event.target.value as SourcePlatform)}>
                   <option value="Facebook">Facebook</option><option value="TikTok">TikTok</option><option value="RedNote">RedNote</option>
                 </select>
               </label>
-              <button type="button" onClick={() => loadData()} disabled={isLoading} className="sm-q-button sm-q-sync">
+              <button type="button" onClick={() => loadData()} disabled={isLoading || isSendingToFacebook} className="sm-q-button sm-q-sync">
                 {isLoading ? "Syncing…" : "Sync"}
               </button>
             </div>
@@ -817,7 +917,7 @@ export default function QueuePage() {
             </div>
             {userId.trim() && !isLoading && pages.length === 0 && <p className="sm-q-notice">No connected pages found for this User ID.</p>}
             <div className="sm-q-panel-action">
-              <button type="button" onClick={handleSavePageCredentials} disabled={isSavingPage || !selectedPage} className="sm-q-button sm-q-primary">
+              <button type="button" onClick={handleSavePageCredentials} disabled={isSavingPage || isSendingToFacebook || !selectedPage} className="sm-q-button sm-q-primary">
                 {isSavingPage ? "Saving…" : "Save Page Details"}
               </button>
             </div>
@@ -857,7 +957,8 @@ export default function QueuePage() {
       <section className="sm-queue-ledger sm-queue-stitch-ledger" aria-labelledby="queue-ledger-title">
         <header className="sm-ql-heading">
           <div><h2 id="queue-ledger-title">Queued Videos</h2><p>Scheduled publish time, status, captions, and local downloaded {sourcePlatform} source details for this Facebook Page.</p></div>
-          <button type="button" onClick={handleDeleteAllVideos} disabled={isDeletingAllVideos || (posts.length === 0 && visibleJobs.length === 0)} className="sm-q-button sm-ql-danger">
+          <button type="button" onClick={handleDeleteAllVideos} disabled={isDeletingAllVideos || isSendingToFacebook || hasManagedFacebookJobs || (posts.length === 0 && visibleJobs.length === 0)}
+            title={hasManagedFacebookJobs ? "Unavailable while this queue has jobs managed by Facebook scheduling." : undefined} className="sm-q-button sm-ql-danger">
             {isDeletingAllVideos ? "Deleting" : "Delete All " + sourcePlatform}
           </button>
         </header>
@@ -870,12 +971,27 @@ export default function QueuePage() {
               </button>
             ))}
           </div>
-          <label className="sm-ql-bulk">
-            <input type="checkbox" className="sm-ql-check" checked={areAllStoryToggleableJobsEnabled}
-              onChange={() => void handleStoryToggleAll()} disabled={storyToggleableJobs.length === 0 || isSavingAllStories} />
-            <span>{isSavingAllStories ? "Saving…" : "Story for all eligible jobs"}</span>
-          </label>
+          <div className="sm-ql-toolbar-actions">
+            <label className="sm-ql-bulk">
+              <input type="checkbox" className="sm-ql-check" checked={areAllStoryToggleableJobsEnabled}
+                onChange={() => void handleStoryToggleAll()} disabled={storyToggleableJobs.length === 0 || isSavingAllStories || isSendingToFacebook} />
+              <span>{isSavingAllStories ? "Saving…" : "Story for all eligible jobs"}</span>
+            </label>
+            <button type="button" className="sm-q-button sm-ql-send-bulk"
+              disabled={facebookSendDisabled || facebookScheduleCandidates.length === 0}
+              title="Schedule eligible queued Reels on Facebook at their existing times"
+              onClick={() => void handleSendToFacebook(facebookScheduleCandidates, true)}>
+              <QueueLedgerIcon kind="send" />
+              {isSendingToFacebook ? "Sending to Facebook…" : "Send to Facebook (" + facebookScheduleCandidates.length + ")"}
+            </button>
+          </div>
         </div>
+        {facebookScheduleMessage && <div className="sm-ql-send-result" role="status">
+          <p>{facebookScheduleMessage}</p>
+          {facebookScheduleIssues.length > 0 && <ul>{facebookScheduleIssues.map((item) => (
+            <li key={item.id}>#{item.id}: {item.message}</li>
+          ))}</ul>}
+        </div>}
 
         <div role="table" aria-label="Queued Videos" className="sm-ql-table">
           <div role="row" className="sm-ql-row sm-ql-columns">
@@ -888,7 +1004,9 @@ export default function QueuePage() {
                 <span className="sm-ql-video-icon"><QueueLedgerIcon kind="video" /></span>
                 <strong>#{job.id}</strong>
               </div>
-              <div role="cell" data-label="Status"><span className="sm-ql-badge" data-status={queueStatusGroup(job.status)}>{job.status}</span></div>
+              <div role="cell" data-label="Status">
+                <span className="sm-ql-badge" data-status={queueStatusGroup(job)} title={job.facebookScheduleMessage ?? undefined}>{facebookScheduleLabel(job)}</span>
+              </div>
               <div role="cell" data-label="Time" className="sm-ql-date">
                 {job.status === "Published" ? (
                   <><small>Completed</small>{job.completedAt ? <time dateTime={job.completedAt}>{formatDateTime(job.completedAt)}</time> : <span>—</span>}</>
@@ -901,7 +1019,7 @@ export default function QueuePage() {
                   checked={Boolean(job.publishAsStory)}
                   aria-label={"Publish job #" + job.id + " as Facebook Story"}
                   onChange={(event) => void handleStoryToggleJob(job, event.target.checked)}
-                  disabled={!canChangeStoryPublishing(job) || storySavingJobId === job.id || isSavingAllStories}
+                  disabled={!canChangeStoryPublishing(job) || storySavingJobId === job.id || isSavingAllStories || isSendingToFacebook}
                 />
                 {storySavingJobId === job.id && <span className="sm-ql-story-note">Saving…</span>}
                 {job.storyErrorMessage && (
@@ -916,17 +1034,25 @@ export default function QueuePage() {
                 {job.errorMessage && <small title={job.errorMessage}>{job.errorMessage}</small>}
               </div>
               <div role="cell" data-label="Actions" className="sm-ql-actions">
-                {job.status === "Queued" && (
+                {canSendToFacebook(job) && (
+                  <button type="button" className="sm-q-button sm-ql-icon-button sm-ql-send-icon"
+                    disabled={facebookSendDisabled}
+                    onClick={() => void handleSendToFacebook([job])}
+                    aria-label={"Send to Facebook for job #" + job.id} title="Send to Facebook at scheduled time">
+                    <QueueLedgerIcon kind="send" />
+                  </button>
+                )}
+                {job.status === "Queued" && !isManagedByFacebookSchedule(job) && (
                   <button
                     type="button"
                     onClick={() => handlePauseJob(job.id)}
-                    disabled={pausingJobId === job.id}
+                    disabled={pausingJobId === job.id || isSendingToFacebook}
                     className="sm-q-button sm-ql-icon-button" aria-label={(pausingJobId === job.id ? "Pausing job #" : "Pause job #") + job.id} title="Pause video"
                   >
                     <QueueLedgerIcon kind="pause" />
                   </button>
                 )}
-                {job.status === "Paused" && (
+                {job.status === "Paused" && !isManagedByFacebookSchedule(job) && (
                   <>
                     <input
                       type="datetime-local"
@@ -938,32 +1064,32 @@ export default function QueuePage() {
                     <button
                       type="button"
                       onClick={() => handleStartJob(job.id, job.scheduledFor)}
-                      disabled={startingJobId === job.id}
+                      disabled={startingJobId === job.id || isSendingToFacebook}
                       className="sm-q-button sm-ql-icon-button" aria-label={(startingJobId === job.id ? "Starting job #" : "Start job #") + job.id} title="Start video"
                     >
                       <QueueLedgerIcon kind="play" />
                     </button>
                   </>
                 )}
-                {job.status !== "Published" && job.status !== "Paused" && (
+                {job.status !== "Published" && job.status !== "Paused" && !isManagedByFacebookSchedule(job) && (
                   <button
                     onClick={() => handleRetryJob(job.id)}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || isSendingToFacebook}
                     className="sm-q-button sm-ql-icon-button" type="button" aria-label={"Retry job #" + job.id} title="Retry video"
                   >
                     <QueueLedgerIcon kind="retry" />
                   </button>
                 )}
-                <button
+                {!isManagedByFacebookSchedule(job) && <button
                   type="button"
                   onClick={() => handleDeleteJob(job.id)}
-                  disabled={deletingJobId === job.id}
+                  disabled={deletingJobId === job.id || isSendingToFacebook}
                   className="sm-q-button sm-ql-icon-button sm-ql-danger"
                   aria-label={(deletingJobId === job.id ? "Deleting job #" : "Delete job #") + job.id}
                   title="Delete video"
                 >
                   <QueueLedgerIcon kind="delete" />
-                </button>
+                </button>}
                 {job.videoSourceUrl ? <a href={job.videoSourceUrl} target="_blank" rel="noopener noreferrer" aria-label={"Open " + sourcePlatform + " source video for job #" + job.id} title="Open source video" className="sm-q-button sm-ql-icon-button sm-ql-source-icon"><QueueLedgerIcon kind="link" /></a> : <span>—</span>}
               </div>
             </div>
@@ -998,8 +1124,44 @@ function uniqueJobsById(jobs: UploadJob[]) {
   return mergeJobsById([], jobs);
 }
 
+function isManagedByFacebookSchedule(job: UploadJob) {
+  return job.status !== "Published" && Boolean(job.facebookScheduleStatus);
+}
+
 function canChangeStoryPublishing(job: UploadJob) {
-  return job.status === "Queued" || job.status === "Paused";
+  return !isManagedByFacebookSchedule(job) && (job.status === "Queued" || job.status === "Paused");
+}
+
+function canSendToFacebook(job: UploadJob) {
+  return job.status === "Queued" && !isManagedByFacebookSchedule(job) && Boolean(job.s3Key)
+    && isInFacebookScheduleWindow(job);
+}
+
+function isInFacebookScheduleWindow(job: UploadJob) {
+  const timestamp = getSortTime(job.scheduledFor);
+  if (timestamp === null) return false;
+  const lead = timestamp - Date.now();
+  return lead > FACEBOOK_MIN_LEAD_MS && lead <= FACEBOOK_MAX_LEAD_MS;
+}
+
+function getFacebookScheduleResults(data: unknown[], batch: UploadJob[]) {
+  const remainingIds = new Set(batch.map((job) => job.id));
+  return data.filter((item): item is FacebookScheduleResult => {
+    if (!item || typeof item !== "object") return false;
+    const result = item as Partial<FacebookScheduleResult>;
+    return typeof result.id === "number"
+      && typeof result.message === "string"
+      && (result.status === "scheduled" || result.status === "pending" || result.status === "rejected")
+      && remainingIds.delete(result.id);
+  });
+}
+
+function facebookScheduleLabel(job: UploadJob) {
+  if (job.status === "Published") return job.status;
+  if (job.facebookScheduleStatus === "scheduled") return "Sent to Facebook";
+  if (job.facebookScheduleStatus === "pending") return "Facebook pending";
+  if (job.facebookScheduleStatus === "needs_review") return "Facebook needs review";
+  return job.status;
 }
 
 function getSortTime(value?: string) {
@@ -1011,15 +1173,20 @@ function getSortTime(value?: string) {
   return Number.isNaN(timestamp) ? null : timestamp;
 }
 
-const queueFilters = ["All", "Queued", "Processing", "Published", "Failed", "Paused", "Other"] as const;
+const queueFilters = ["All", "Queued", "Sent to Facebook", "Processing", "Published", "Failed", "Paused", "Other"] as const;
 type QueueFilter = typeof queueFilters[number];
 
-function queueStatusGroup(status: string): Exclude<QueueFilter, "All"> {
-  switch (status) {
+function queueStatusGroup(job: UploadJob): Exclude<QueueFilter, "All"> {
+  if (job.status !== "Published") {
+    if (job.facebookScheduleStatus === "scheduled") return "Sent to Facebook";
+    if (job.facebookScheduleStatus === "pending") return "Processing";
+    if (job.facebookScheduleStatus === "needs_review") return "Failed";
+  }
+  switch (job.status) {
     case "Queued":
     case "Published":
     case "Failed":
-    case "Paused": return status;
+    case "Paused": return job.status;
     case "Downloading":
     case "Downloaded":
     case "StoredLocally":
@@ -1031,9 +1198,9 @@ function queueStatusGroup(status: string): Exclude<QueueFilter, "All"> {
   }
 }
 
-function QueueLedgerIcon({ kind }: { kind: "video" | "link" | "delete" | "pause" | "play" | "retry" }) {
+function QueueLedgerIcon({ kind }: { kind: "video" | "link" | "delete" | "pause" | "play" | "retry" | "send" }) {
   return <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.65" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-    <path d={kind === "pause" ? "M9 5v14m6-14v14" : kind === "play" ? "M8 5l12 7-12 7z" : kind === "retry" ? "M4 11a8 8 0 1 1 2.3 6M4 6v5h5" : kind === "delete" ? "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" : kind === "video" ? "M3 5h18v14H3z M10 9l5 3-5 3z" : "M13 5h6v6m0-6-9 9m7-2v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h6"} />
+    <path d={kind === "send" ? "M22 2L9 15m13-13-7 20-4-9-9-4 20-7z" : kind === "pause" ? "M9 5v14m6-14v14" : kind === "play" ? "M8 5l12 7-12 7z" : kind === "retry" ? "M4 11a8 8 0 1 1 2.3 6M4 6v5h5" : kind === "delete" ? "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" : kind === "video" ? "M3 5h18v14H3z M10 9l5 3-5 3z" : "M13 5h6v6m0-6-9 9m7-2v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h6"} />
   </svg>;
 }
 
