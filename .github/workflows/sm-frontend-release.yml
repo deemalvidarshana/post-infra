@@ -1,0 +1,59 @@
+name: SM frontend release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'post-infra/**'
+      - '.github/workflows/sm-frontend-release.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sm-frontend-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build frontend outside the VPS
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          mkdir -p post-infra/public/release
+          printf '%s\n' "$GITHUB_SHA" > post-infra/public/release/sm-frontend.txt
+          docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "sm-frontend:$GITHUB_SHA" post-infra
+      - name: Verify frontend from the built image
+        run: |
+          set -euo pipefail
+          id=$(docker run -d --publish 127.0.0.1::3000 "sm-frontend:$GITHUB_SHA")
+          trap 'docker rm -f "$id" >/dev/null' EXIT
+          base="http://$(docker port "$id" 3000/tcp)"
+          for attempt in $(seq 1 30); do
+            if curl -fsS --max-time 2 "$base/login" -o /tmp/sm-login.html; then break; fi
+            sleep 1
+          done
+          grep -Fq 'Post-Infra' /tmp/sm-login.html
+          test "$(docker exec "$id" cat /app/public/release/sm-frontend.txt)" = "$GITHUB_SHA"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "$base/accounts/facebook")
+          test "$status" = 307
+      - name: Package the tested frontend image
+        run: |
+          set -euo pipefail
+          docker save "sm-frontend:$GITHUB_SHA" | gzip -3 > sm-frontend.tar.gz
+          sha256sum sm-frontend.tar.gz > sm-frontend.tar.gz.sha256
+          printf '%s\n' "$GITHUB_SHA" > revision.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sm-frontend-${{ github.sha }}
+          path: |
+            sm-frontend.tar.gz
+            sm-frontend.tar.gz.sha256
+            revision.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
