@@ -1,42 +1,77 @@
+.sm-editorial-facebook {--fb-paper:#faf9f4;--fb-muted-bg:#f1f0e9;}
+.sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,1fr);align-items:start;gap:16px;}
+.sm-fb-main {min-width:0;}
+.sm-facebook-heading {display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;padding:0 0 20px;border-bottom:1px solid var(--sm-line);margin:0 0 24px;}
+.sm-editorial .sm-facebook-heading h1 {font-size:clamp(1.85rem,3vw,2.2rem);}
+.sm-fb-kicker {margin:0 0 6px;color:var(--sm-muted);font-size:.72rem;font-weight:650;text-transform:uppercase;}
+.sm-fb-actions {display:flex;flex-wrap:wrap;align-items:center;gap:7px;}
+.sm-editorial-facebook .sm-ui-button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:5px 12px;border-radius:4px;font-weight:650;font-size:.76rem;color:var(--sm-ink);border-color:var(--sm-line);box-shadow:none;}
+.sm-editorial .sm-editorial-facebook .sm-fb-primary {background:var(--sm-accent);color:#fff;border-color:var(--sm-accent);}
+.sm-editorial .sm-editorial-facebook .sm-fb-primary:hover {background:#095340;}
+.sm-editorial-facebook .sm-ui-danger {color:#9b252c;}
+.sm-fb-message {font-size:.8rem;padding:10px 12px;margin-bottom:12px;background:var(--sm-soft);border-radius:4px;}
+.sm-editorial-facebook .sm-account-index {min-width:0;border:1px solid var(--sm-line);border-radius:5px;background:var(--fb-paper);overflow:hidden;}
 .sm-editorial-facebook .sm-account-directory {overflow-x:auto;}
-.sm-editorial-facebook .sm-account-directory table {width:100%;text-align:left;font-size:.84rem;}
-.sm-editorial-facebook .sm-account-directory :is(td,th) {padding:12px;border-bottom:1px solid var(--sm-line);white-space:nowrap;}
-.sm-editorial-facebook .sm-account-directory thead {font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;}
-.sm-editorial-facebook tr[data-selected=true] {background:var(--sm-soft);}
-.sm-editorial-facebook .sm-directory-page {display:flex;align-items:center;gap:8px;text-align:left;font-weight:700;color:var(--sm-ink);}
-.sm-editorial-facebook .sm-page-icon,.sm-editorial-facebook .sm-account-avatar {background:var(--sm-soft);color:var(--sm-accent);}
-.sm-editorial-facebook :is(.sm-account-hero,.sm-detail-section,.sm-detail-footer) {border-color:var(--sm-line);}
-.sm-editorial-facebook .sm-detail-facts,.sm-editorial-facebook .sm-tool-grid {grid-template-columns:minmax(0,1fr);}
-.sm-editorial-facebook .sm-detail-facts>div {display:flex;justify-content:space-between;gap:12px;min-width:0;background:transparent;border:0;border-bottom:1px solid var(--sm-line);border-radius:0;}
-.sm-editorial-facebook .sm-detail-facts dd {text-align:right;overflow-wrap:anywhere;}
-.sm-editorial-facebook .sm-tool-grid a {min-height:42px;padding:7px 9px;border-color:var(--sm-line);background:var(--sm-paper);border-radius:5px;}
-.sm-editorial-facebook .sm-tool-grid a:hover {background:var(--sm-soft);}
-.sm-editorial-facebook .sm-tool-grid a>.material-symbols-outlined {color:var(--sm-accent);background:var(--sm-soft);}
-.sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,1fr);}
-.sm-editorial-facebook .sm-account-directory tr {cursor:pointer;}
-.sm-editorial-facebook .sm-account-directory thead tr {cursor:default;}
-.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=false]:hover {background:#eeeee8;}
-.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true],.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true]:hover {background:var(--sm-soft);}
-.sm-editorial-facebook .sm-account-directory tr[data-selected=true] td:first-child {box-shadow:inset 3px 0 var(--sm-accent);}
+.sm-editorial-facebook .sm-account-directory table {width:100%;text-align:left;font-size:.82rem;}
+.sm-editorial-facebook .sm-account-directory :is(td,th) {padding:10px 12px;border-bottom:1px solid var(--sm-line);white-space:nowrap;}
+.sm-editorial-facebook .sm-account-directory tbody tr:last-child td {border-bottom:0;}
+.sm-editorial-facebook .sm-account-directory thead {background:var(--fb-muted-bg);font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.025em;}
+.sm-editorial-facebook .sm-account-directory :is(td,th):last-child {text-align:right;}
+.sm-editorial-facebook .sm-account-directory tbody tr {cursor:pointer;}
+.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true] {background:#e9eae1;}
+.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=false]:hover {background:#f1f5ed;}
+.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true] td:first-child {box-shadow:inset 2px 0 var(--sm-accent);}
+.sm-editorial-facebook .sm-directory-page {display:block;width:100%;text-align:left;min-height:22px;font-weight:700;color:var(--sm-ink);}
 .sm-editorial-facebook .sm-directory-name {white-space:normal;overflow-wrap:anywhere;}
-.sm-directory-selected {font-size:.65rem;font-weight:700;color:var(--sm-accent);border:1px solid #abd0bf;padding:2px 4px;border-radius:4px;}
-.sm-editorial-facebook .sm-account-detail {scroll-margin-top:4.5rem;}
-.sm-editorial-facebook .sm-account-hero,.sm-editorial-facebook .sm-detail-footer {background:var(--sm-paper);}
-.sm-connection-disclosure summary {cursor:pointer;color:var(--sm-ink);font-size:.86rem;font-weight:700;}
-.sm-connection-disclosure[open] summary {margin-bottom:9px;}
-.sm-editorial-facebook .sm-tool-grid a>.material-symbols-outlined {overflow:hidden;white-space:nowrap;}
-@media(max-width:850px) {
-  .sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(2),
-  .sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(3){display:none;}
-}
+.sm-directory-storage,.sm-directory-id {font: .78rem ui-monospace,monospace;}
+.sm-editorial-facebook .sm-account-detail {min-width:0;scroll-margin-top:4.5rem;background:var(--fb-paper);border:1px solid var(--sm-line);border-radius:5px;padding:20px;}
+.sm-editorial-facebook .sm-account-hero {display:flex;justify-content:space-between;align-items:start;gap:8px;padding:0 0 14px;border-color:var(--sm-line);background:none;}
+.sm-editorial-facebook .sm-account-hero h2 {font-family:Georgia,serif;font-size:1.28rem;line-height:1.2;font-weight:700;overflow-wrap:anywhere;}
+.sm-editorial-facebook .sm-account-hero .sm-fb-kicker {color:var(--sm-accent);}
+.sm-editorial-facebook .sm-detail-facts {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:13px;margin-top:18px;background:var(--fb-muted-bg);border:1px solid var(--sm-line);border-radius:4px;}
+.sm-editorial-facebook .sm-detail-facts>div {display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;}
+.sm-editorial-facebook .sm-detail-facts :is(dt,dd) {font-size:.74rem;margin:0;line-height:1.35;}
+.sm-editorial-facebook .sm-detail-facts dd {font-family:ui-monospace,monospace;text-align:right;font-weight:500;overflow-wrap:anywhere;}
+.sm-editorial-facebook .sm-detail-facts .sm-fb-app-name {font-family:inherit;font-weight:700;}
+.sm-fb-group {margin-top:19px;}
+.sm-fb-group h3 {font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.025em;color:var(--sm-muted);margin-bottom:8px;}
+.sm-fb-webhook {width:100%;}
+.sm-fb-webhook:disabled {opacity:.58;cursor:not-allowed;}
+.sm-editorial-facebook .sm-fb-tools {display:grid;grid-template-columns:minmax(0,1fr);gap:0;background:var(--fb-muted-bg);border:1px solid var(--sm-line);border-radius:4px;}
+.sm-editorial-facebook .sm-fb-tools a {min-height:40px;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 10px;border:0;border-bottom:1px solid var(--sm-line);border-radius:0;background:none;color:var(--sm-ink);font-size:.8rem;}
+.sm-editorial-facebook .sm-fb-tools a:last-child {border-bottom:0;}
+.sm-editorial-facebook .sm-fb-tools a:hover {background:var(--sm-soft);}
+.sm-editorial-facebook :is(.sm-fb-tools,.sm-fb-webhook) .material-symbols-outlined {font-size:15px;display:block;width:15px;height:15px;overflow:hidden;white-space:nowrap;color:var(--sm-accent);background:none;}
+.sm-fb-arrow {font-size:1rem;}
+@media(max-width:850px) {.sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(2),.sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(3){display:none;}}
 @media(min-width:1120px) {
-  .sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,1.55fr) minmax(285px,1fr);}
+  .sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,2.08fr) minmax(280px,1fr);gap:24px;}
   .sm-editorial-facebook .sm-account-detail {position:sticky;top:4.75rem;}
 }
-@media(min-width:1370px) {
-  .sm-editorial-facebook .sm-tool-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+@media(max-width:420px) {.sm-editorial-facebook .sm-account-detail {padding:14px;}.sm-editorial-facebook .sm-account-hero .sm-ui-button {padding-inline:7px;}}
+.sm-editorial-facebook {--fb-paper:#fdfcf7;--fb-muted-bg:#f2f1ec;}
+.sm-editorial-facebook .sm-account-workspace {min-height:100dvh;gap:0;}
+.sm-fb-main {padding:24px 16px;}
+.sm-editorial-facebook .sm-facebook-heading {gap:16px;margin-bottom:24px;}
+.sm-fb-kicker {font-size:12px;line-height:14px;font-weight:700;}
+.sm-editorial-facebook .sm-ui-button {min-height:34px;font-size:13px;}
+.sm-editorial-facebook .sm-account-directory :is(td,th) {padding:12px;font-size:14px;}
+.sm-editorial-facebook .sm-account-directory th {font-size:12px;}
+.sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true] {background:#eae9e3;}
+.sm-directory-storage,.sm-directory-id {font:12px var(--stitch-mono);}
+.sm-editorial-facebook .sm-account-detail {border-radius:0;padding:24px;background:#fdfcf7;}
+.sm-editorial-facebook .sm-account-hero h2 {font:600 22px/28px var(--stitch-serif);}
+.sm-editorial-facebook .sm-detail-facts {margin-top:24px;gap:8px;}
+.sm-editorial-facebook .sm-detail-facts :is(dt,dd) {font-size:13px;}
+.sm-editorial-facebook .sm-detail-facts dd {font-family:var(--stitch-mono);}
+.sm-editorial-facebook .sm-detail-facts .sm-fb-app-name {font-family:var(--stitch-sans);}
+.sm-fb-group {margin-top:24px;}
+.sm-fb-group h3 {font-size:12px;}
+.sm-editorial-facebook .sm-fb-tools a {font-size:14px;}
+.sm-fb-icon {width:16px;height:16px;display:block;color:var(--sm-accent);flex:none;}
+@media(min-width:768px) {.sm-fb-main {padding:32px;}}
+@media(min-width:1120px) {
+  .sm-editorial-facebook .sm-account-workspace {grid-template-columns:minmax(0,1fr) clamp(320px,26.6667vw,384px);gap:0;}
+  .sm-editorial-facebook .sm-account-detail {top:0;max-height:100dvh;min-height:100dvh;overflow-y:auto;scroll-margin-top:0;border-width:0 0 0 1px;}
 }
-@media(max-width:390px){
-  .sm-directory-selected {display:none;}
-  .sm-editorial-facebook .sm-directory-page {gap:5px;}
-}
+@media(max-width:1119px) {.sm-editorial-facebook .sm-account-detail {margin:0 16px 20px;scroll-margin-top:8px;}}

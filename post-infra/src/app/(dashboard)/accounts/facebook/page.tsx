@@ -305,42 +305,19 @@ export default function FacebookAccountsPage() {
   };
 
   return (
-    <div className="sm-editorial-facebook min-w-0 space-y-6 animate-in fade-in duration-700">
-      <div className="sm-facebook-heading flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <p className="sm-eyebrow">Workspace / Accounts</p><h1 className="sm-facebook-title font-semibold">Facebook Pages</h1>
-          <p className="mt-1 text-sm text-neutral-400">Connect and manage Facebook Pages for Reel publishing.</p>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <button
-            onClick={openConnectModal}
-            className="flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-500 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
-          >
-            <span className="material-symbols-outlined">add_circle</span>
-            Connect Facebook Page
-          </button>
-          <Link
-            href={metaAppsHref(userId)}
-            className="flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600/20 text-emerald-100 rounded-lg font-bold hover:bg-emerald-600/30 transition-all border border-emerald-500/20"
-          >
-            <span className="material-symbols-outlined">apps</span>
-            Meta Apps
-          </Link>
-        </div>
-      </div>
-
-      {message && (
-        <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
-          {message}
-        </div>
-      )}
-
+    <div className="sm-editorial-facebook min-w-0">
       <section aria-label="Facebook account workspace" className="sm-account-workspace">
-        <aside className="sm-workspace-panel sm-account-index">
-          <header className="sm-panel-heading">
-            <div><h2 id="sm-connected-pages">Connected pages</h2><p>Select any part of a row to open its tools.</p></div>
-            <span className="sm-index-count">{pages.length}</span>
+        <div className="sm-fb-main">
+          <header className="sm-facebook-heading sm-stitch-heading">
+            <div><p className="sm-fb-kicker">Facebook</p><h1 className="sm-facebook-title">Facebook Pages</h1></div>
+            <div className="sm-fb-actions">
+              <Link href={metaAppsHref(userId)} className="sm-ui-button">Meta Apps</Link>
+              <button type="button" onClick={openConnectModal} className="sm-ui-button sm-fb-primary"><span aria-hidden="true">+</span> Connect Facebook Page</button>
+            </div>
           </header>
+          {message && <p className="sm-fb-message" role="status">{message}</p>}
+          <section className="sm-account-index" aria-label="Connected pages">
+
           {pages.length ? (
             <div className="sm-account-directory">
               <table>
@@ -353,9 +330,7 @@ export default function FacebookAccountsPage() {
                       <tr key={key} data-selected={isSelected} onClick={() => selectPage(page)}>
                         <td>
                           <button type="button" className="sm-directory-page" aria-pressed={isSelected} aria-controls="sm-selected-page">
-                            <span aria-hidden="true" className="sm-page-icon">f</span>
                             <span className="sm-directory-name">{page.name}</span>
-                            {isSelected && <span className="sm-directory-selected" aria-hidden="true">Selected</span>}
                           </button>
                         </td>
                         <td className="font-mono sm-directory-id">{page.pageId}</td>
@@ -368,48 +343,51 @@ export default function FacebookAccountsPage() {
               </table>
             </div>
           ) : <p className="sm-empty-copy" role="status">{isLoading ? 'Loading connected pages…' : 'No connected pages.'}</p>}
-        </aside>
+          </section>
+        </div>
         {activePage ? ((page: FBPage) => (
-          <section id="sm-selected-page" ref={detailRef} tabIndex={-1} aria-labelledby="sm-selected-page-title" className="sm-workspace-panel sm-account-detail">
+          <section id="sm-selected-page" ref={detailRef} tabIndex={-1} aria-labelledby="sm-selected-page-title" className="sm-account-detail">
             <header className="sm-account-hero">
-              <div className="sm-account-avatar">
-                {page.avatar ? <img src={page.avatar} alt="" className="h-full w-full object-cover" /> : <span aria-hidden="true">f</span>}
-              </div>
               <div className="min-w-0">
-                <p className="sm-eyebrow">Selected Facebook page</p>
+                <p className="sm-fb-kicker">Selected page</p>
                 <h2 id="sm-selected-page-title" aria-live="polite">{page.name}</h2>
-                <span className="sm-connected">Connected</span>
               </div>
-              <button type="button" className="sm-ui-button sm-account-edit" title="Edit page" onClick={() => openEditModal(page)}>Edit page</button>
+              <div className="sm-fb-actions">
+                <button type="button" className="sm-ui-button" aria-label="Edit page" onClick={() => openEditModal(page)}>Edit</button>
+                <button type="button" className="sm-ui-button sm-ui-danger" aria-label="Delete page" onClick={() => handleDeletePage(page.databaseId)}>Delete</button>
+              </div>
             </header>
-            <section className="sm-detail-section" aria-labelledby="sm-publishing-heading">
-              <h3 id="sm-publishing-heading">Page tools</h3>
-              <div className="sm-tool-grid">
-                <Link href={pageToolHref(page, 'apify', userId)}><span aria-hidden="true" className="material-symbols-outlined">travel_explore</span><div><strong>Reels Scraper</strong><small>Find reels for this page</small></div></Link>
-                <Link href={pageToolHref(page, 'rednote', userId)}><span aria-hidden="true" className="material-symbols-outlined">download</span><div><strong>RedNote Downloader</strong><small>Download RedNote videos</small></div></Link>
-                <Link href={pageToolHref(page, 'queue', userId)}><span aria-hidden="true" className="material-symbols-outlined">queue_play_next</span><div><strong>Upload Queue</strong><small>Review pending uploads</small></div></Link>
-                <Link href={pageToolHref(page, 'comments', userId)}><span aria-hidden="true" className="material-symbols-outlined">forum</span><div><strong>Auto Replies</strong><small>Manage comment replies</small></div></Link>
-              </div>
-            </section>
-            <details className="sm-detail-section sm-connection-disclosure">
-              <summary>Connection details</summary>
-              <dl className="sm-detail-facts">
-                <div><dt>Page ID</dt><dd>{page.pageId}</dd></div>
-                {page.userId && <div><dt>Owner ID</dt><dd>{page.userId}</dd></div>}
-                <div><dt>Meta App</dt><dd>{metaAppName(page.facebookMetaAppId, metaApps)}</dd></div>
-                <div><dt>Access token</dt><dd className="font-mono">{maskToken(page.accessToken)}</dd></div>
-                <div><dt>Storage used</dt><dd>{formatStorageGb(pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)]?.storageBytes ?? 0)}</dd></div>
-              </dl>
-            </details>
-            <footer className="sm-detail-footer">
-              <button type="button" onClick={() => handleSubscribeWebhook(page)} disabled={subscribingPageId === page.pageId || !page.facebookMetaAppId} className="sm-ui-button" title={page.facebookMetaAppId ? 'Subscribe this page to its selected Meta App webhook' : 'Select a Meta App first'}>
+            <dl className="sm-detail-facts" aria-label="Connection details">
+              <div><dt>Page ID</dt><dd>{page.pageId}</dd></div>
+              {page.userId && <div><dt>Owner ID</dt><dd>{page.userId}</dd></div>}
+              <div><dt>Meta App</dt><dd className="sm-fb-app-name">{metaAppName(page.facebookMetaAppId, metaApps)}</dd></div>
+              <div><dt>Access Token</dt><dd>{maskToken(page.accessToken)}</dd></div>
+              <div><dt>Storage</dt><dd>{formatStorageGb(pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)]?.storageBytes ?? 0)}</dd></div>
+            </dl>
+            <section className="sm-fb-group" aria-labelledby="sm-fb-webhook">
+              <h3 id="sm-fb-webhook">Webhook</h3>
+              <button type="button" onClick={() => handleSubscribeWebhook(page)} disabled={subscribingPageId === page.pageId || !page.facebookMetaAppId} className="sm-ui-button sm-fb-webhook" title={page.facebookMetaAppId ? 'Subscribe this page to its selected Meta App webhook' : 'Select a Meta App first'}>
+                <FacebookToolIcon icon="hub" />
                 {subscribingPageId === page.pageId ? 'Subscribing...' : 'Subscribe Webhook'}
               </button>
-              <button type="button" onClick={() => handleDeletePage(page.databaseId)} className="sm-ui-button sm-ui-danger" title="Delete page">Delete page</button>
-            </footer>
+            </section>
+            <section className="sm-fb-group" aria-labelledby="sm-publishing-heading">
+              <h3 id="sm-publishing-heading">Page tools</h3>
+              <div className="sm-fb-tools">
+                {([
+                  ['queue', 'queue_play_next', 'Upload Queue'],
+                  ['comments', 'forum', 'Auto Replies'],
+                  ['apify', 'travel_explore', 'Reels Scraper'],
+                  ['rednote', 'download', 'RedNote Downloader']
+                ] as const).map(([route, icon, title]) => (
+                  <Link key={route} href={pageToolHref(page, route, userId)}><FacebookToolIcon icon={icon} /><span>{title}</span><span aria-hidden="true" className="sm-fb-arrow">›</span></Link>
+                ))}
+              </div>
+            </section>
           </section>
-        ))(activePage) : <div className="sm-workspace-panel sm-account-empty"><h2>No page selected</h2><p>Enter an Owner/User ID, load pages, or connect a Facebook Page.</p></div>}
+        ))(activePage) : <div className="sm-account-detail sm-account-empty"><h2>No page selected</h2><p>Connect a Facebook Page to get started.</p></div>}
       </section>
+
 
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
@@ -617,4 +595,15 @@ function getStoredUserId() {
   }
 
   return window.localStorage.getItem('smapi_user_id') || '';
+}
+
+function FacebookToolIcon({ icon }: { icon: "hub" | "queue_play_next" | "forum" | "travel_explore" | "download" }) {
+  const paths = {
+    hub: "M12 3v5m0 8v5M3 12h5m8 0h5M8 8h8v8H8z",
+    queue_play_next: "M3 5h18v12H3z M8 21h8m-7-9h6m-3-3v6",
+    forum: "M4 4h16v12H9l-5 4V4z M8 8h8m-8 4h5",
+    travel_explore: "M3 5h18v14H3z M8 9l6 3-6 3z",
+    download: "M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4",
+  };
+  return <svg className="sm-fb-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[icon]} /></svg>;
 }
