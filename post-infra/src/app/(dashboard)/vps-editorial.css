@@ -41,7 +41,7 @@
 .sm-vps-extra-grid,.sm-vps-note {margin-top:13px;}
 @media(min-width:1080px) {.sm-vps-trend-grid {grid-template-columns:minmax(0,2.07fr) minmax(245px,1fr);}}
 @media(max-width:450px) {.sm-editorial-vps {gap:17px;}.sm-vps-trend-grid {gap:17px;}.sm-vps-chart-times span:nth-child(2):not(:last-child),.sm-vps-chart-times span:nth-child(4):not(:last-child) {display:none;}}
-.sm-editorial-vps {max-width:1152px;padding:24px 16px;--vps-paper:#fdfcf7;}
+.sm-editorial-vps {width:100%;box-sizing:border-box;padding:24px 16px;--vps-paper:#fdfcf7;}
 .sm-vps-kicker {font-size:12px;line-height:14px;font-weight:700;margin-bottom:6px;}
 .sm-vps-panel {padding:20px;border-radius:6px;}
 .sm-vps-panel h2,.sm-vps-snapshot h2 {font-size:18px;line-height:24px;font-weight:700;letter-spacing:0;}
@@ -52,3 +52,15 @@
 .sm-vps-snapshot-grid .sm-vps-signal dd {font-size:18px;}
 @media(min-width:768px) {.sm-editorial-vps {padding:32px;}}
 @media(min-width:1080px) {.sm-vps-trend-grid > .sm-vps-panel {min-height:291px;}}
+/* Keep the reference proportions, but use the full space beside the sidebar. */
+@media(min-width:1441px) {
+  .sm-vps-trend-grid {grid-template-columns:minmax(0,2.07fr) minmax(0,1fr);}
+}
+@media(max-width:599px) {
+  .sm-vps-panel {padding:16px;}
+  .sm-vps-chart-shell {padding-left:36px;padding-right:4px;}
+  .sm-vps-snapshot-grid {grid-template-columns:minmax(0,1fr);gap:8px;}
+  .sm-vps-snapshot-grid .sm-vps-signal {padding:10px 12px;}
+  .sm-vps-extra-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  .sm-vps-extra-grid dd {font-size:.85rem;}
+}
