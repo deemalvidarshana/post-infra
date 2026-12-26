@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import traceback
 import re
 import shutil
 import subprocess
@@ -267,7 +268,7 @@ def main():
         sha = api("/git/ref/heads/main").get("object", {}).get("sha", "")
         require(SHA.fullmatch(sha), "Bad GitHub main revision")
         live = json.loads(command("docker", "image", "inspect", old["Image"]))[0]
-        if live["Config"]["Labels"] and live["Config"]["Labels"].get("org.opencontainers.image.revision") == sha:
+        if (live.get("Config", {}).get("Labels") or {}).get("org.opencontainers.image.revision") == sha:
             return
         run = approved_run(api, sha)
         if not run:
@@ -285,5 +286,5 @@ if __name__ == "__main__":
         main()
     except Exception as error:
         # Never include remote signed URLs or token-bearing command output in logs.
-        print("SM frontend CD stopped:", str(error) if isinstance(error, RuntimeError) else type(error).__name__)
+        print("SM frontend CD stopped:", str(error) if isinstance(error, RuntimeError) else f"{type(error).__name__} at line {traceback.extract_tb(error.__traceback__)[-1].lineno}")
         raise SystemExit(1) from None
