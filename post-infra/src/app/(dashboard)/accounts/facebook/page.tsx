@@ -1,5 +1,6 @@
 "use client";
 
+import './facebook-editorial.css';
 import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -295,7 +296,7 @@ export default function FacebookAccountsPage() {
   };
 
   return (
-    <div className="min-w-0 space-y-6 animate-in fade-in duration-700">
+    <div className="sm-editorial-facebook min-w-0 space-y-6 animate-in fade-in duration-700">
       <div className="sm-facebook-heading flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
           <p className="sm-eyebrow">Workspace / Accounts</p><h1 className="sm-facebook-title font-semibold">Facebook Pages</h1>
@@ -322,7 +323,7 @@ export default function FacebookAccountsPage() {
             className="flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-500 transition-all shadow-lg shadow-blue-600/20 active:scale-95"
           >
             <span className="material-symbols-outlined">add_circle</span>
-            Connect Page
+            Connect Facebook Page
           </button>
           <Link
             href={metaAppsHref(userId)}
@@ -340,21 +341,6 @@ export default function FacebookAccountsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="sm-metric glass-panel space-y-2 rounded-xl border px-4 py-3">
-          <p className="text-neutral-500 text-[10px] uppercase tracking-widest font-bold">Total Pages</p>
-          <p className="text-3xl font-bold text-white">{pages.length}</p>
-        </div>
-        <div className="sm-metric glass-panel space-y-2 rounded-xl border px-4 py-3">
-          <p className="text-neutral-500 text-[10px] uppercase tracking-widest font-bold">Connected Tokens</p>
-          <p className="text-3xl font-bold text-green-400">{pages.length} Active</p>
-        </div>
-        <div className="sm-metric glass-panel space-y-2 rounded-xl border px-4 py-3">
-          <p className="text-neutral-500 text-[10px] uppercase tracking-widest font-bold">Queue Target</p>
-          <p className="text-3xl font-bold text-blue-400">Reels</p>
-        </div>
-      </div>
-
       <section aria-label="Facebook account workspace" className="sm-account-workspace">
         <aside className="sm-workspace-panel sm-account-index">
           <header className="sm-panel-heading">
@@ -362,17 +348,24 @@ export default function FacebookAccountsPage() {
             <span className="sm-index-count">{pages.length}</span>
           </header>
           {pages.length ? (
-            <ul className="sm-page-picker">
-              {pages.map((page) => (
-                <li key={page.databaseId}>
-                  <button type="button" aria-pressed={activePage?.databaseId === page.databaseId} onClick={() => setSelectedPageId(page.databaseId)}>
-                    <span aria-hidden="true" className="sm-page-icon">f</span>
-                    <span className="min-w-0"><span className="sm-picker-name">{page.name}</span><span className="sm-picker-caption">{metaAppName(page.facebookMetaAppId, metaApps)}</span></span>
-                    <span aria-hidden="true" className="sm-picker-chevron">›</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+
+            <div className="sm-account-directory">
+              <table>
+                <thead><tr>{['Page', 'Page ID', 'Meta App', 'Storage'].map((title) => <th key={title} scope="col">{title}</th>)}</tr></thead>
+                <tbody>
+                  {pages.map((page) => (
+                    <tr key={page.databaseId} data-selected={activePage?.databaseId === page.databaseId}>
+                      <td><button type="button" className="sm-directory-page" aria-pressed={activePage?.databaseId === page.databaseId} onClick={() => setSelectedPageId(page.databaseId)}>
+                        <span aria-hidden="true" className="sm-page-icon">f</span>{page.name}
+                      </button></td>
+                      <td className="font-mono">{page.pageId}</td>
+                      <td>{metaAppName(page.facebookMetaAppId, metaApps)}</td>
+                      <td className="tabular-nums">{formatStorageGb(pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)]?.storageBytes ?? 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : <p className="sm-empty-copy">No connected pages.</p>}
         </aside>
         {activePage ? ((page: FBPage) => (
@@ -399,7 +392,7 @@ export default function FacebookAccountsPage() {
               </dl>
             </section>
             <section className="sm-detail-section" aria-labelledby="sm-publishing-heading">
-              <h3 id="sm-publishing-heading">Publishing tools</h3>
+              <h3 id="sm-publishing-heading">Page tools</h3>
               <div className="sm-tool-grid">
                 <Link href={pageToolHref(page, 'apify', userId)}><span aria-hidden="true" className="material-symbols-outlined">travel_explore</span><div><strong>Reels Scraper</strong><small>Find reels for this page</small></div></Link>
                 <Link href={pageToolHref(page, 'rednote', userId)}><span aria-hidden="true" className="material-symbols-outlined">download</span><div><strong>RedNote Downloader</strong><small>Download RedNote videos</small></div></Link>
