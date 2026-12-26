@@ -795,24 +795,11 @@ export default function QueuePage() {
               </button>
             ))}
           </div>
-          <div className="sm-ql-bulk">
-            <span>Story for all eligible jobs</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={areAllStoryToggleableJobsEnabled}
-                aria-label={`${areAllStoryToggleableJobsEnabled ? "Disable" : "Enable"} Story publishing for all queued jobs`}
-                onClick={() => void handleStoryToggleAll()}
-                disabled={storyToggleableJobs.length === 0 || isSavingAllStories}
-                className={`inline-flex min-w-[82px] items-center justify-between gap-2 rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-widest transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${areAllStoryToggleableJobsEnabled ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200" : "border-white/10 bg-white/5 text-neutral-500"}`}
-                title={storyToggleableJobs.length === 0 ? "No queued jobs can be changed" : `${areAllStoryToggleableJobsEnabled ? "Disable" : "Enable"} Story publishing for all queued jobs`}
-              >
-                <span className={`relative h-4 w-7 rounded-full transition-colors ${areAllStoryToggleableJobsEnabled ? "bg-emerald-500/80" : "bg-neutral-700"}`}>
-                  <span className={`absolute left-0.5 top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${areAllStoryToggleableJobsEnabled ? "translate-x-3.5" : "translate-x-0"}`} />
-                </span>
-                <span>{isSavingAllStories ? "Saving" : areAllStoryToggleableJobsEnabled ? "On" : "Off"}</span>
-              </button>
-          </div>
+          <label className="sm-ql-bulk">
+            <input type="checkbox" className="sm-ql-check" checked={areAllStoryToggleableJobsEnabled}
+              onChange={() => void handleStoryToggleAll()} disabled={storyToggleableJobs.length === 0 || isSavingAllStories} />
+            <span>{isSavingAllStories ? "Saving…" : "Story for all eligible jobs"}</span>
+          </label>
         </div>
 
         <div role="table" aria-label="Queued Videos" className="sm-ql-table">
@@ -828,30 +815,22 @@ export default function QueuePage() {
               </div>
               <div role="cell" data-label="Status"><span className="sm-ql-badge" data-status={queueStatusGroup(job.status)}>{job.status}</span></div>
               <div role="cell" data-label="Scheduled" className="sm-ql-date">
-                <span>{formatDateTime(job.scheduledFor)}</span>
-                <small>Queued: {formatDateTime(job.createdAt)}</small>
-                {job.completedAt && <small>Completed: {formatDateTime(job.completedAt)}</small>}
+                <time dateTime={job.scheduledFor}>{formatDateTime(job.scheduledFor)}</time>
+                {job.status === "Published" && job.completedAt && <small>Completed: {formatDateTime(job.completedAt)}</small>}
               </div>
               <div role="cell" data-label="Story">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(job.publishAsStory)}
-                  aria-label={`Publish job #${job.id} as Facebook Story`}
-                  onClick={() => void handleStoryToggleJob(job, !job.publishAsStory)}
+                <input type="checkbox" className="sm-ql-check"
+                  checked={Boolean(job.publishAsStory)}
+                  aria-label={"Publish job #" + job.id + " as Facebook Story"}
+                  onChange={(event) => void handleStoryToggleJob(job, event.target.checked)}
                   disabled={!canChangeStoryPublishing(job) || storySavingJobId === job.id || isSavingAllStories}
-                  className={`inline-flex min-w-[82px] items-center justify-between gap-2 rounded-full border px-2 py-1 text-[10px] font-bold uppercase tracking-widest transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${job.publishAsStory ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200" : "border-white/10 bg-white/5 text-neutral-500"}`}
-                >
-                  <span className={`relative h-4 w-7 rounded-full transition-colors ${job.publishAsStory ? "bg-emerald-500/80" : "bg-neutral-700"}`}>
-                    <span className={`absolute left-0.5 top-0.5 h-3 w-3 rounded-full bg-white shadow transition-transform ${job.publishAsStory ? "translate-x-3.5" : "translate-x-0"}`} />
-                  </span>
-                  <span>{storySavingJobId === job.id ? "Saving" : job.publishAsStory ? "On" : "Off"}</span>
-                </button>
+                />
+                {storySavingJobId === job.id && <span className="sm-ql-story-note">Saving…</span>}
                 {job.storyPublishedAt && (
-                  <span className="text-[10px] text-emerald-300">Story published</span>
+                  <span className="sm-ql-story-note">Story published</span>
                 )}
                 {job.storyErrorMessage && (
-                  <span className="line-clamp-2 text-[10px] text-amber-300" title={job.storyErrorMessage}>
+                  <span className="sm-ql-story-note sm-ql-story-error" title={job.storyErrorMessage}>
                     Story failed
                   </span>
                 )}
@@ -861,7 +840,8 @@ export default function QueuePage() {
                 {job.status === "StoredLocally" && <small>Public URL required for Facebook upload</small>}
                 {job.errorMessage && <small title={job.errorMessage}>{job.errorMessage}</small>}
               </div>
-              <div role="cell" data-label="Actions" className="sm-ql-actions">                {job.status === "Queued" && (
+              <div role="cell" data-label="Actions" className="sm-ql-actions">
+                {job.status === "Queued" && (
                   <button
                     type="button"
                     onClick={() => handlePauseJob(job.id)}
@@ -903,9 +883,11 @@ export default function QueuePage() {
                   type="button"
                   onClick={() => handleDeleteJob(job.id)}
                   disabled={deletingJobId === job.id}
-                  className="sm-q-button"
+                  className="sm-q-button sm-ql-icon-button sm-ql-danger"
+                  aria-label={(deletingJobId === job.id ? "Deleting job #" : "Delete job #") + job.id}
+                  title="Delete video"
                 >
-                  {deletingJobId === job.id ? "Deleting" : "Delete"}
+                  <QueueLedgerIcon kind="delete" />
                 </button>
               </div>
               <div role="cell" data-label="Source Link" className="sm-ql-source">
@@ -976,9 +958,9 @@ function queueStatusGroup(status: string): Exclude<QueueFilter, "All"> {
   }
 }
 
-function QueueLedgerIcon({ kind }: { kind: "video" | "link" }) {
+function QueueLedgerIcon({ kind }: { kind: "video" | "link" | "delete" }) {
   return <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.65" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
-    <path d={kind === "video" ? "M3 5h18v14H3z M10 9l5 3-5 3z" : "M13 5h6v6m0-6-9 9m7-2v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h6"} />
+    <path d={kind === "delete" ? "M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" : kind === "video" ? "M3 5h18v14H3z M10 9l5 3-5 3z" : "M13 5h6v6m0-6-9 9m7-2v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h6"} />
   </svg>;
 }
 
