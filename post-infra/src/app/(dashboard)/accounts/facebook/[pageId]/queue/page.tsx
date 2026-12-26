@@ -101,6 +101,11 @@ export default function QueuePage() {
     const pageJobs = routePageId ? jobs.filter((job) => job.pageId === routePageId) : jobs;
     return [...pageJobs].sort((first, second) => compareSchedule(first, second));
   }, [jobs, routePageId]);
+  const [ledgerFilter, setLedgerFilter] = useState<QueueFilter>("All");
+  const ledgerCounts = { All: visibleJobs.length, Queued: 0, Processing: 0, Published: 0, Failed: 0, Paused: 0, Other: 0 };
+  visibleJobs.forEach((job) => { ledgerCounts[queueStatusGroup(job.status)] += 1; });
+  const ledgerJobs = ledgerFilter === "All" ? visibleJobs : visibleJobs.filter((job) => queueStatusGroup(job.status) === ledgerFilter);
+
   const storyToggleableJobs = useMemo(
     () => visibleJobs.filter(canChangeStoryPublishing),
     [visibleJobs]
@@ -780,38 +785,24 @@ export default function QueuePage() {
         </form>
       </div>
 
-      <section className="sm-queue-ledger glass-panel p-6 rounded-xl border border-white/5">
-        <div className="flex flex-col gap-3 mb-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 className="text-xl font-bold text-white">Queued Videos</h2>
-            <p className="mt-1 text-sm text-neutral-400">Scheduled publish time, status, captions, and local downloaded {sourcePlatform} source details for this Facebook Page.</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleJobs.length} jobs</span>
-            <button
-              type="button"
-              onClick={handleDeleteAllVideos}
-              disabled={isDeletingAllVideos || (posts.length === 0 && visibleJobs.length === 0)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-red-200 hover:bg-red-500/20 disabled:opacity-50"
-            >
-              <span className="material-symbols-outlined text-[13px]">delete_sweep</span>
-              {isDeletingAllVideos ? "Deleting" : `Delete All ${sourcePlatform}`}
-            </button>
-          </div>
-        </div>
+      <section className="sm-queue-ledger sm-queue-stitch-ledger" aria-labelledby="queue-ledger-title">
+        <header className="sm-ql-heading">
+          <div><h2 id="queue-ledger-title">Queued Videos</h2><p>Scheduled publish time, status, captions, and local downloaded {sourcePlatform} source details for this Facebook Page.</p></div>
+          <button type="button" onClick={handleDeleteAllVideos} disabled={isDeletingAllVideos || (posts.length === 0 && visibleJobs.length === 0)} className="sm-q-button sm-ql-danger">
+            {isDeletingAllVideos ? "Deleting" : "Delete All " + sourcePlatform}
+          </button>
+        </header>
 
-        <p className="mb-2 flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-neutral-500 md:justify-end">
-          <span className="material-symbols-outlined text-[13px]">swipe</span>
-          Scroll horizontally to view every column
-        </p>
-        <div className="rounded-lg border border-white/5 overflow-hidden">
-          <div className="overflow-x-auto pb-2 [scrollbar-color:rgba(96,165,250,0.45)_rgba(255,255,255,0.06)] [scrollbar-width:thin]">
-            <div className="md:min-w-[1480px]">
-          <div className="hidden md:grid grid-cols-[104px_130px_136px_150px_140px_140px_minmax(260px,1fr)_280px] gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
-            <span>Job</span>
-            <span>Status</span>
-            <div className="flex flex-col items-start gap-1">
-              <span>Story</span>
+        <div className="sm-ql-toolbar">
+          <div className="sm-ql-filters" role="group" aria-label="Filter queued videos by status">
+            {queueFilters.filter((item) => item !== "Other" && item !== "Paused" || ledgerFilter === item || ledgerCounts[item] > 0).map((item) => (
+              <button key={item} type="button" aria-pressed={ledgerFilter === item} onClick={() => setLedgerFilter(item)}>
+                {item} <span>({ledgerCounts[item]})</span>
+              </button>
+            ))}
+          </div>
+          <div className="sm-ql-bulk">
+            <span>Story for all eligible jobs</span>
               <button
                 type="button"
                 role="switch"
@@ -827,71 +818,27 @@ export default function QueuePage() {
                 </span>
                 <span>{isSavingAllStories ? "Saving" : areAllStoryToggleableJobsEnabled ? "On" : "Off"}</span>
               </button>
-            </div>
-            <span>Scheduled</span>
-            <span>Queued</span>
-            <span>Completed</span>
-            <span>Caption</span>
-            <span>Source Link</span>
           </div>
-          {visibleJobs.length > 0 ? visibleJobs.map((job) => (
-            <div key={job.id} className="grid grid-cols-1 md:grid-cols-[104px_130px_136px_150px_140px_140px_minmax(260px,1fr)_280px] gap-3 md:gap-4 bg-black/20 px-4 py-3 border-t border-white/5">
-              <div className="flex flex-col gap-1">
-                <span className="text-sm font-bold text-white">#{job.id}</span>
-                {job.status === "Queued" && (
-                  <button
-                    type="button"
-                    onClick={() => handlePauseJob(job.id)}
-                    disabled={pausingJobId === job.id}
-                    className="text-[10px] text-amber-300 hover:text-amber-200 font-bold flex items-center gap-0.5 disabled:opacity-50"
-                  >
-                    <span className="material-symbols-outlined text-[12px]">pause_circle</span>
-                    {pausingJobId === job.id ? "Pausing" : "Pause"}
-                  </button>
-                )}
-                {job.status === "Paused" && (
-                  <>
-                    <input
-                      type="datetime-local"
-                      value={jobTimeEdits[job.id] ?? toDateTimeLocalValue(job.scheduledFor)}
-                      onChange={(event) => setJobTimeEdits((previous) => ({ ...previous, [job.id]: event.target.value }))}
-                      className="mt-1 w-full rounded border border-white/10 bg-black/50 px-2 py-1 text-[10px] text-white focus:border-blue-500 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleStartJob(job.id, job.scheduledFor)}
-                      disabled={startingJobId === job.id}
-                      className="text-[10px] text-emerald-300 hover:text-emerald-200 font-bold flex items-center gap-0.5 disabled:opacity-50"
-                    >
-                      <span className="material-symbols-outlined text-[12px]">play_circle</span>
-                      {startingJobId === job.id ? "Starting" : "Start"}
-                    </button>
-                  </>
-                )}
-                {job.status !== "Published" && job.status !== "Paused" && (
-                  <button
-                    onClick={() => handleRetryJob(job.id)}
-                    disabled={isSubmitting}
-                    className="text-[10px] text-blue-400 hover:text-blue-300 font-bold flex items-center gap-0.5"
-                  >
-                    <span className="material-symbols-outlined text-[12px]">replay</span>
-                    Retry
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleDeleteJob(job.id)}
-                  disabled={deletingJobId === job.id}
-                  className="text-[10px] text-red-300 hover:text-red-200 font-bold flex items-center gap-0.5 disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined text-[12px]">delete</span>
-                  {deletingJobId === job.id ? "Deleting" : "Delete"}
-                </button>
+        </div>
+
+        <div role="table" aria-label="Queued Videos" className="sm-ql-table">
+          <div role="row" className="sm-ql-row sm-ql-columns">
+            <span role="columnheader">Video</span><span role="columnheader">Status</span><span role="columnheader">Scheduled</span>
+            <span role="columnheader">Story</span><span role="columnheader">Caption</span><span role="columnheader">Actions</span><span role="columnheader">Source Link</span>
+          </div>
+          {ledgerJobs.map((job) => (
+            <div key={job.id} role="row" className="sm-ql-row sm-ql-data">
+              <div role="cell" data-label="Video" className="sm-ql-video">
+                <span className="sm-ql-video-icon"><QueueLedgerIcon kind="video" /></span>
+                <strong>#{job.id}</strong>
               </div>
-              <span className={`inline-flex w-fit self-start items-center rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${statusClass(job.status)}`}>
-                {job.status}
-              </span>
-              <div className="flex flex-col items-start gap-1">
+              <div role="cell" data-label="Status"><span className="sm-ql-badge" data-status={queueStatusGroup(job.status)}>{job.status}</span></div>
+              <div role="cell" data-label="Scheduled" className="sm-ql-date">
+                <span>{formatDateTime(job.scheduledFor)}</span>
+                <small>Queued: {formatDateTime(job.createdAt)}</small>
+                {job.completedAt && <small>Completed: {formatDateTime(job.completedAt)}</small>}
+              </div>
+              <div role="cell" data-label="Story">
                 <button
                   type="button"
                   role="switch"
@@ -915,43 +862,64 @@ export default function QueuePage() {
                   </span>
                 )}
               </div>
-              <span className="text-xs text-blue-200">{formatDateTime(job.scheduledFor)}</span>
-              <span className="text-xs text-neutral-500">{formatDateTime(job.createdAt)}</span>
-              <span className="text-xs text-neutral-500">{formatDateTime(job.completedAt)}</span>
-              <div className="min-w-0">
-                <p className="line-clamp-2 text-sm text-neutral-300">{formatCaption(job.caption, sourcePlatform)}</p>
-                {job.status === "StoredLocally" && (
-                  <p className="mt-1 text-[10px] text-amber-300 flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[12px]">info</span>
-                    Public URL required for Facebook upload
-                  </p>
-                )}
-                {job.errorMessage && (
-                  <p className="line-clamp-2 text-xs text-red-300" title={job.errorMessage}>
-                    {job.errorMessage}
-                  </p>
-                )}
+              <div role="cell" data-label="Caption" className="sm-ql-caption">
+                <p>{formatCaption(job.caption, sourcePlatform)}</p>
+                {job.status === "StoredLocally" && <small>Public URL required for Facebook upload</small>}
+                {job.errorMessage && <small title={job.errorMessage}>{job.errorMessage}</small>}
               </div>
-              <div className="min-w-0 text-xs text-neutral-500">
-                <a
-                  href={job.videoSourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Open ${sourcePlatform} source video for job #${job.id}`}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-blue-400/20 bg-blue-500/10 px-2.5 py-1.5 font-bold text-blue-300 transition-colors hover:border-blue-300/40 hover:bg-blue-500/20 hover:text-blue-100"
+              <div role="cell" data-label="Actions" className="sm-ql-actions">                {job.status === "Queued" && (
+                  <button
+                    type="button"
+                    onClick={() => handlePauseJob(job.id)}
+                    disabled={pausingJobId === job.id}
+                    className="sm-q-button"
+                  >
+                    {pausingJobId === job.id ? "Pausing" : "Pause"}
+                  </button>
+                )}
+                {job.status === "Paused" && (
+                  <>
+                    <input
+                      type="datetime-local"
+                      aria-label={"Start time for job #" + job.id}
+                      value={jobTimeEdits[job.id] ?? toDateTimeLocalValue(job.scheduledFor)}
+                      onChange={(event) => setJobTimeEdits((previous) => ({ ...previous, [job.id]: event.target.value }))}
+                      className="mt-1 w-full rounded border border-white/10 bg-black/50 px-2 py-1 text-[10px] text-white focus:border-blue-500 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleStartJob(job.id, job.scheduledFor)}
+                      disabled={startingJobId === job.id}
+                      className="sm-q-button"
+                    >
+                      {startingJobId === job.id ? "Starting" : "Start"}
+                    </button>
+                  </>
+                )}
+                {job.status !== "Published" && job.status !== "Paused" && (
+                  <button
+                    onClick={() => handleRetryJob(job.id)}
+                    disabled={isSubmitting}
+                    className="sm-q-button"
+                  >
+                    Retry
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleDeleteJob(job.id)}
+                  disabled={deletingJobId === job.id}
+                  className="sm-q-button"
                 >
-                  <span className="material-symbols-outlined text-[14px]">open_in_new</span>
-                  <span className="truncate">Open {sourcePlatform} video</span>
-                </a>
-                <p className="mt-1 truncate text-neutral-400" title={job.videoSourceUrl}>{job.videoSourceUrl}</p>
-                <p className="truncate text-neutral-600" title={job.s3Key}>{job.s3Key || "Pending local download"}</p>
+                  {deletingJobId === job.id ? "Deleting" : "Delete"}
+                </button>
+              </div>
+              <div role="cell" data-label="Source Link" className="sm-ql-source">
+                {job.videoSourceUrl ? <a href={job.videoSourceUrl} target="_blank" rel="noopener noreferrer" aria-label={"Open " + sourcePlatform + " source video for job #" + job.id} title="Open source video" className="sm-q-button"><QueueLedgerIcon kind="link" /></a> : <span>—</span>}
               </div>
             </div>
-          )) : (
-            <div className="px-4 py-10 text-center text-sm text-neutral-500">No jobs yet.</div>
-          )}
-            </div>
-          </div>
+          ))}
+          {ledgerJobs.length === 0 && <div role="row"><div role="cell" className="sm-ql-empty">{visibleJobs.length === 0 ? "No jobs yet." : "No jobs match this filter."}</div></div>}
         </div>
       </section>
     </div>
@@ -994,21 +962,30 @@ function getSortTime(value?: string) {
   return Number.isNaN(timestamp) ? null : timestamp;
 }
 
-function statusClass(status: string) {
+const queueFilters = ["All", "Queued", "Processing", "Published", "Failed", "Paused", "Other"] as const;
+type QueueFilter = typeof queueFilters[number];
+
+function queueStatusGroup(status: string): Exclude<QueueFilter, "All"> {
   switch (status) {
-    case "Published":
-      return "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
-    case "StoredLocally":
-      return "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
-    case "Failed":
-      return "bg-red-500/10 text-red-300 border border-red-500/20";
     case "Queued":
-      return "bg-zinc-500/10 text-zinc-300 border border-zinc-500/20";
-    case "Paused":
-      return "bg-amber-500/10 text-amber-300 border border-amber-500/20";
-    default:
-      return "bg-blue-500/10 text-blue-300 border border-blue-500/20";
+    case "Published":
+    case "Failed":
+    case "Paused": return status;
+    case "Downloading":
+    case "Downloaded":
+    case "StoredLocally":
+    case "StoredInS3":
+    case "Publishing":
+    case "Processing":
+    case "Uploading": return "Processing";
+    default: return "Other";
   }
+}
+
+function QueueLedgerIcon({ kind }: { kind: "video" | "link" }) {
+  return <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.65" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">
+    <path d={kind === "video" ? "M3 5h18v14H3z M10 9l5 3-5 3z" : "M13 5h6v6m0-6-9 9m7-2v6a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h6"} />
+  </svg>;
 }
 
 function formatDateTime(value?: string) {
