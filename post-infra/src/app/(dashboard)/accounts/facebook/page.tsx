@@ -329,27 +329,6 @@ export default function FacebookAccountsPage() {
         </div>
       </div>
 
-      <form className="sm-owner-toolbar sm-workspace-panel" onSubmit={(event) => { event.preventDefault(); void fetchPages(); }}>
-        <label htmlFor="facebook-owner-id">Owner / User ID</label>
-        <div className="sm-owner-fields">
-          <input
-            id="facebook-owner-id"
-            value={userId}
-            onChange={(event) => setUserId(event.target.value)}
-            className="w-full sm:w-56 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            placeholder="Owner/User ID"
-          />
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-sm">sync</span>
-            {isLoading ? 'Loading' : 'Load Pages'}
-          </button>
-        </div>
-      </form>
-
       {message && (
         <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
           {message}
@@ -388,7 +367,7 @@ export default function FacebookAccountsPage() {
                 </tbody>
               </table>
             </div>
-          ) : <p className="sm-empty-copy">No connected pages.</p>}
+          ) : <p className="sm-empty-copy" role="status">{isLoading ? 'Loading connected pages…' : 'No connected pages.'}</p>}
         </aside>
         {activePage ? ((page: FBPage) => (
           <section id="sm-selected-page" ref={detailRef} tabIndex={-1} aria-labelledby="sm-selected-page-title" className="sm-workspace-panel sm-account-detail">
