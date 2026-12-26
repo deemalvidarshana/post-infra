@@ -74,6 +74,9 @@ export default function QueuePage() {
   const [scheduleForm, setScheduleForm] = useState(() => ({ dailyPostCount: String(DEFAULT_DAILY_POST_COUNT), startAt: getDefaultStartAt() }));
   const [dailyTimes, setDailyTimes] = useState(() => getDefaultDailyTimes(DEFAULT_DAILY_POST_COUNT, getDefaultStartAt()));
   const [includeQueued, setIncludeQueued] = useState(false);
+  const [scheduleTimezoneOffset, setScheduleTimezoneOffset] = useState<number | null>(null);
+  const [loadedScheduleKey, setLoadedScheduleKey] = useState("");
+  const [scheduleLoadNotice, setScheduleLoadNotice] = useState("");
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -264,21 +267,70 @@ export default function QueuePage() {
     void loadData(userId);
   }, [loadData, sourcePlatform, userId]);
 
-  const scheduleStorageKey = routePageId && userId.trim()
-    ? lastScheduleKey(userId.trim(), routePageId, sourcePlatform)
+  const scheduleOwner = userId.trim();
+  const scheduleStorageKey = routePageId && scheduleOwner
+    ? lastScheduleKey(scheduleOwner, routePageId, sourcePlatform)
     : "";
+  const schedulePageToken = selectedPage?.userId === scheduleOwner ? selectedPage.accessToken : undefined;
+  const isScheduleReady = Boolean(scheduleStorageKey && loadedScheduleKey === scheduleStorageKey);
 
   useEffect(() => {
-    if (!scheduleStorageKey) return;
-    const timer = window.setTimeout(() => {
-      const saved = readLastSchedule(scheduleStorageKey);
+    if (!scheduleStorageKey || !schedulePageToken) return;
+
+    const abort = new AbortController();
+    let active = true;
+    const timeout = window.setTimeout(() => abort.abort(), 8000);
+    const endpoint = "/api/smapi/FacebookReelUploads/last-schedule/"
+      + [scheduleOwner, routePageId, sourcePlatform].map(encodeURIComponent).join("/");
+    const headers = { Authorization: `Bearer ${schedulePageToken}` };
+    const local = readLastSchedule(scheduleStorageKey);
+
+    async function restoreSchedule() {
+      let saved: LastQueueSchedule | null = null;
+      let notice = "";
+      try {
+        const response = await fetch(endpoint, { headers, signal: abort.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Schedule request failed");
+        const data = await response.json() as { schedule: unknown };
+        saved = parseLastSchedule(data.schedule);
+        if (data.schedule !== null && !saved) throw new Error("Invalid schedule response");
+        if (!saved && local && active) {
+          const imported = await fetch(endpoint, {
+            method: "PUT",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({ ...local, timezoneOffsetMinutes: new Date().getTimezoneOffset() }),
+            signal: abort.signal,
+          });
+          if (!imported.ok) throw new Error("Schedule import failed");
+          saved = parseLastSchedule((await imported.json()).schedule);
+          if (!saved) throw new Error("Schedule not returned after import");
+        }
+        if (saved && local && active) {
+          try { window.localStorage.removeItem(scheduleStorageKey); } catch { /* Optional cleanup. */ }
+        }
+      } catch {
+        saved = local;
+        notice = local
+          ? "Showing this browser’s previous schedule. Database sync wasn’t available."
+          : "Couldn’t load the last saved schedule. Double-check the times before queueing.";
+      } finally {
+        window.clearTimeout(timeout);
+      }
+      if (!active) return;
       const startAt = saved?.startAt ?? getDefaultStartAt();
       const count = saved?.dailyPostCount ?? DEFAULT_DAILY_POST_COUNT;
       setScheduleForm({ dailyPostCount: String(count), startAt });
       setDailyTimes(saved?.dailyTimes ?? getDefaultDailyTimes(count, startAt));
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [scheduleStorageKey]);
+      setScheduleTimezoneOffset(saved?.timezoneOffsetMinutes ?? null);
+      setScheduleLoadNotice(notice);
+      setLoadedScheduleKey(scheduleStorageKey);
+    }
+
+    void restoreSchedule();
+    return () => { active = false; abort.abort(); window.clearTimeout(timeout); };
+  }, [routePageId, scheduleOwner, schedulePageToken, scheduleStorageKey, sourcePlatform]);
+
+  const scheduleControlsDisabled = !isScheduleReady || isSubmitting;
 
   const getSchedulePayload = () => {
     const dailyPostCount = Number(scheduleForm.dailyPostCount);
@@ -292,7 +344,10 @@ export default function QueuePage() {
       return null;
     }
 
-    const startAt = new Date(scheduleForm.startAt);
+    const timezoneOffsetMinutes = scheduleTimezoneOffset ?? new Date().getTimezoneOffset();
+    const startAt = scheduleTimezoneOffset === null
+      ? new Date(scheduleForm.startAt)
+      : new Date(Date.parse(scheduleForm.startAt + ":00Z") + timezoneOffsetMinutes * 60_000);
     if (Number.isNaN(startAt.getTime())) {
       setMessage("Select a valid schedule start date/time.");
       return null;
@@ -302,7 +357,7 @@ export default function QueuePage() {
       dailyPostCount,
       startAt: startAt.toISOString(),
       dailyTimes,
-      timezoneOffsetMinutes: new Date().getTimezoneOffset()
+      timezoneOffsetMinutes
     };
   };
 
@@ -314,6 +369,8 @@ export default function QueuePage() {
       setMessage("Enter a User ID and open this queue from a connected Facebook Page.");
       return;
     }
+
+    if (!isScheduleReady) return;
 
     const schedulePayload = getSchedulePayload();
     if (!schedulePayload) {
@@ -357,13 +414,6 @@ export default function QueuePage() {
         return;
       }
 
-      if ((data.queuedCount ?? data.jobs?.length ?? 0) > 0) {
-        saveLastSchedule(lastScheduleKey(userId.trim(), routePageId, sourcePlatform), {
-          dailyPostCount: schedulePayload.dailyPostCount,
-          startAt: scheduleForm.startAt,
-          dailyTimes: schedulePayload.dailyTimes,
-        });
-      }
       setJobs((previousJobs) => mergeJobsById(previousJobs, data.jobs || []));
       setMessage(data.message || `Queued ${data.queuedCount ?? 0} ${sourcePlatform} video(s).`);
       await loadJobs(userId);
@@ -775,15 +825,17 @@ export default function QueuePage() {
 
           <section aria-labelledby="sm-q-schedule">
             <h2 id="sm-q-schedule">Daily Schedule</h2>
+            {scheduleStorageKey && !isScheduleReady && <p role="status">Loading this Page’s schedule…</p>}
+            {isScheduleReady && scheduleLoadNotice && <p role="status">{scheduleLoadNotice}</p>}
             <div className="sm-q-fields sm-q-scheduling">
               <label><span>Daily Post Count</span>
-                <input required min="1" max="48" type="number" value={scheduleForm.dailyPostCount} onChange={(event) => handleDailyPostCountChange(event.target.value)} />
+                <input disabled={scheduleControlsDisabled} required min="1" max="48" type="number" value={scheduleForm.dailyPostCount} onChange={(event) => handleDailyPostCountChange(event.target.value)} />
               </label>
               <label><span>Start At</span>
-                <input required type="datetime-local" value={scheduleForm.startAt} onChange={(event) => setScheduleForm({ ...scheduleForm, startAt: event.target.value })} />
+                <input required type="datetime-local" disabled={scheduleControlsDisabled} value={scheduleForm.startAt} onChange={(event) => setScheduleForm({ ...scheduleForm, startAt: event.target.value })} />
               </label>
             </div>
-            <fieldset className="sm-q-time-group">
+            <fieldset disabled={scheduleControlsDisabled} className="sm-q-time-group">
               <legend>Time Slots <span>{dailyTimes.length}</span></legend>
               <div className="sm-q-times">
                 {dailyTimes.map((time, index) => (
@@ -791,9 +843,9 @@ export default function QueuePage() {
                 ))}
               </div>
             </fieldset>
-            <label className="sm-q-check"><input type="checkbox" checked={includeQueued} onChange={(event) => setIncludeQueued(event.target.checked)} /><span>Reschedule existing queued jobs from Start At</span></label>
+            <label className="sm-q-check"><input type="checkbox" disabled={scheduleControlsDisabled} checked={includeQueued} onChange={(event) => setIncludeQueued(event.target.checked)} /><span>Reschedule existing queued jobs from Start At</span></label>
             <div className="sm-q-panel-action">
-              <button type="submit" disabled={isSubmitting || queueActionCount === 0} className="sm-q-button sm-q-primary">
+              <button type="submit" disabled={scheduleControlsDisabled || queueActionCount === 0} className="sm-q-button sm-q-primary">
                 {isSubmitting ? "Queueing…" : (includeQueued ? "Reschedule" : "Queue") + " " + queueActionCount + " " + sourcePlatform + " Video" + (queueActionCount === 1 ? "" : "s")}
               </button>
             </div>
@@ -1064,6 +1116,7 @@ interface LastQueueSchedule {
   dailyPostCount: number;
   startAt: string;
   dailyTimes: string[];
+  timezoneOffsetMinutes?: number;
 }
 
 function lastScheduleKey(owner: string, page: string, platform: SourcePlatform) {
@@ -1072,25 +1125,24 @@ function lastScheduleKey(owner: string, page: string, platform: SourcePlatform) 
 
 function readLastSchedule(key: string): LastQueueSchedule | null {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(key) ?? "null") as Partial<LastQueueSchedule> | null;
-    if (!saved || typeof saved.dailyPostCount !== "number" || !Number.isInteger(saved.dailyPostCount)
-      || saved.dailyPostCount < 1 || saved.dailyPostCount > 48
-      || typeof saved.startAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(saved.startAt)
-      || !Number.isFinite(Date.parse(saved.startAt))
-      || !Array.isArray(saved.dailyTimes) || saved.dailyTimes.length !== saved.dailyPostCount
-      || !saved.dailyTimes.every((time) => typeof time === "string" && isValidDailyTime(time))) return null;
-    return { dailyPostCount: saved.dailyPostCount, startAt: saved.startAt, dailyTimes: saved.dailyTimes };
+    return parseLastSchedule(JSON.parse(window.localStorage.getItem(key) ?? "null"));
   } catch {
     return null;
   }
 }
 
-function saveLastSchedule(key: string, value: LastQueueSchedule) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Saving a browser preference must not affect an accepted schedule.
-  }
+function parseLastSchedule(value: unknown): LastQueueSchedule | null {
+  const saved = value as Partial<LastQueueSchedule> | null;
+  if (!saved || typeof saved.dailyPostCount !== "number" || !Number.isInteger(saved.dailyPostCount)
+    || saved.dailyPostCount < 1 || saved.dailyPostCount > 48
+    || typeof saved.startAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(saved.startAt)
+    || !Number.isFinite(Date.parse(saved.startAt + ":00Z"))
+    || !Array.isArray(saved.dailyTimes) || saved.dailyTimes.length !== saved.dailyPostCount
+    || !saved.dailyTimes.every((time) => typeof time === "string" && isValidDailyTime(time))) return null;
+  const offset = saved.timezoneOffsetMinutes;
+  if (offset !== undefined && (!Number.isInteger(offset) || offset < -840 || offset > 840)) return null;
+  return { dailyPostCount: saved.dailyPostCount, startAt: saved.startAt, dailyTimes: saved.dailyTimes,
+    timezoneOffsetMinutes: offset };
 }
 
 function getDefaultStartAt() {
