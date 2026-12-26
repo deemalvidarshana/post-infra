@@ -418,6 +418,7 @@ namespace Smapi.API.Controllers
                 CommentId = commentEvent.CommentId,
                 ParentCommentId = commentEvent.ParentCommentId,
                 CommentText = commentEvent.CommentText,
+                MediaKind = FacebookCommentMedia.FromPayload(commentEvent.RawPayload),
                 CommentAuthorId = commentEvent.CommentAuthorId,
                 CommentAuthorName = commentEvent.CommentAuthorName,
                 Verb = commentEvent.Verb,

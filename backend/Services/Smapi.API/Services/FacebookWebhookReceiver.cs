@@ -143,23 +143,23 @@ namespace Smapi.API.Services
                         eventStatus = FacebookCommentEventStatus.Skipped;
                         skipReason = $"Webhook verb '{verb}' is not an add event.";
                     }
-                    else if (string.IsNullOrWhiteSpace(commentText))
-                    {
-                        eventStatus = FacebookCommentEventStatus.Skipped;
-                        skipReason = "Comment text was empty.";
-                    }
                     else if (!string.IsNullOrWhiteSpace(authorId)
                         && string.Equals(authorId, page.PageId, StringComparison.OrdinalIgnoreCase))
                     {
                         eventStatus = FacebookCommentEventStatus.Skipped;
                         skipReason = FacebookCommentEvent.OwnPageCommentSkipReason;
                     }
-                    else if (ContainsKeyword(commentText, setting.IgnoreKeywords))
+                    else if (string.IsNullOrWhiteSpace(commentText) && string.IsNullOrWhiteSpace(authorId))
+                    {
+                        eventStatus = FacebookCommentEventStatus.Skipped;
+                        skipReason = "Media-only comment has no verifiable webhook author.";
+                    }
+                    else if (commentText is not null && ContainsKeyword(commentText, setting.IgnoreKeywords))
                     {
                         eventStatus = FacebookCommentEventStatus.Skipped;
                         skipReason = "Matched an ignore keyword.";
                     }
-                    else if (ContainsKeyword(commentText, setting.EscalationKeywords))
+                    else if (commentText is not null && ContainsKeyword(commentText, setting.EscalationKeywords))
                     {
                         eventStatus = FacebookCommentEventStatus.PendingApproval;
                         skipReason = "Matched an escalation keyword; waiting for manual approval.";

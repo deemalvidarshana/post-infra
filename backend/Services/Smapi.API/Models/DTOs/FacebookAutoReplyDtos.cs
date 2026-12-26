@@ -82,6 +82,8 @@ namespace Smapi.API.Models.DTOs
 
         public string? CommentText { get; set; }
 
+        public string? MediaKind { get; set; }
+
         public string? CommentAuthorId { get; set; }
 
         public string? CommentAuthorName { get; set; }

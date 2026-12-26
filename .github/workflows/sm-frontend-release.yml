@@ -32,6 +32,7 @@ jobs:
         env:
           ASPNETCORE_URLS: http://127.0.0.1:5079
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Database=schedule_test;Username=schedule_test;Password=fixture_only
+          FacebookWebhook__AppSecret: fixture-webhook-only
           PGHOST: 127.0.0.1
           PGUSER: schedule_test
           PGPASSWORD: fixture_only

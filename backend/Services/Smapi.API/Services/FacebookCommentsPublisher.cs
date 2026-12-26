@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -5,6 +6,8 @@ namespace Smapi.API.Services
 {
     public interface IFacebookCommentsPublisher
     {
+        Task<string?> GetReactionMediaKindAsync(string commentId, string pageAccessToken, string graphApiVersion, CancellationToken cancellationToken);
+
         Task<string?> ReplyToCommentAsync(
             string commentId,
             string pageAccessToken,
@@ -26,6 +29,23 @@ namespace Smapi.API.Services
         {
             _httpClient = httpClient;
             _logger = logger;
+        }
+
+        public async Task<string?> GetReactionMediaKindAsync(
+            string commentId, string pageAccessToken, string graphApiVersion, CancellationToken cancellationToken)
+        {
+            var version = Uri.EscapeDataString(NormalizeGraphApiVersion(graphApiVersion));
+            var id = Uri.EscapeDataString(commentId);
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"https://graph.facebook.com/{version}/{id}?fields=attachment");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pageAccessToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            using var response = await _httpClient.SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Facebook could not confirm the comment attachment (HTTP {(int)response.StatusCode}).");
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+            return FacebookCommentMedia.GetKind(document.RootElement);
         }
 
         public async Task<string?> ReplyToCommentAsync(

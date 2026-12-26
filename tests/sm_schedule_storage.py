@@ -1,5 +1,7 @@
 """Exercise the isolated Next/API schedule contract without sending any real posts."""
 import json
+import hmac
+import time
 import os
 from pathlib import Path
 import subprocess
@@ -107,3 +109,50 @@ with urlopen(comments + "&skip=0&hidePageReplies=true", timeout=10) as response:
     assert response.headers["X-Total-Count"] == "12"
     assert [row["commentId"] for row in json.load(response)] == pages[0]
 print("Own-Page replies are excluded before inbox count and pagination; other skipped events remain.")
+
+
+# Use manual approval in the isolated test so it cannot send to Facebook.
+sql("""
+INSERT INTO "FacebookPages" ("UserId", "PageId", "PageName", "AccessToken", "ConnectedAt")
+VALUES ('schedule-test-user', 'media-fixture-page', 'Fixture Media Page', 'fixture-media-token', now());
+""")
+webhooks = "http://127.0.0.1:5079/api/FacebookWebhooks"
+data = {"userId": OWNER, "pageId": "media-fixture-page", "enabled": True,
+        "mode": "ManualApproval", "language": "French/English", "ignoreKeywords": "fixture-ignore"}
+with urlopen(Request(webhooks + "/settings", method="PUT", data=json.dumps(data).encode(),
+                     headers={"Content-Type": "application/json"}), timeout=10) as response:
+    assert response.status == 200
+entries = [
+    {"comment_id": "media-gif", "attachment": {"type": "animated_image_share"}, "from": {"id": "viewer"}},
+    {"comment_id": "media-sticker", "sticker_id": "fixture-sticker", "from": {"id": "viewer"}},
+    {"comment_id": "media-own", "attachment": {"type": "sticker"}, "from": {"id": "media-fixture-page"}},
+    {"comment_id": "media-unknown-author", "attachment": {"type": "sticker"}},
+    {"comment_id": "media-text", "message": "fixture-ignore", "from": {"id": "viewer"}},
+]
+payload = {"object": "page", "entry": [{"id": "media-fixture-page", "changes": [
+    {"field": "feed", "value": {**item, "item": "comment", "verb": "add", "post_id": "fixture-post"}}
+    for item in entries]}]}
+body = json.dumps(payload).encode()
+signature = hmac.new(os.environ["FacebookWebhook__AppSecret"].encode(), body, "sha256").hexdigest()
+webhook = Request(webhooks + "/meta", data=body, headers={
+    "Content-Type": "application/json", "X-Hub-Signature-256": "sha256=" + signature,
+})
+with urlopen(webhook, timeout=10) as response:
+    assert json.load(response)["savedCount"] == 5
+with urlopen(webhook, timeout=10) as response:
+    assert json.load(response)["savedCount"] == 0
+for _ in range(20):
+    with urlopen(webhooks + "/events?userId=schedule-test-user&pageId=media-fixture-page&skip=0&take=5",
+                 timeout=10) as response:
+        result = {row["commentId"]: row for row in json.load(response)}
+    if all(result[key]["status"] == "PendingApproval" for key in ("media-gif", "media-sticker")):
+        break
+    time.sleep(1)
+assert result["media-gif"]["mediaKind"] == "attachment" and result["media-sticker"]["mediaKind"] == "sticker"
+for key in ("media-gif", "media-sticker"):
+    assert result[key]["status"] == "PendingApproval" and result[key]["generatedReply"].startswith("Merci"), result[key]
+    assert result[key]["replyCommentId"] is None
+assert result["media-own"]["status"] == result["media-unknown-author"]["status"] == result["media-text"]["status"] == "Skipped"
+assert "avoid reply loops" in result["media-own"]["skipReason"]
+assert "ignore keyword" in result["media-text"]["skipReason"]
+print("Signed GIF and sticker webhooks produce French drafts; duplicate, own-Page, missing author and ignore checks passed.")

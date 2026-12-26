@@ -48,7 +48,24 @@ namespace Smapi.API.Services
                 await _context.SaveChangesAsync(cancellationToken);
 
                 var context = await BuildContextAsync(commentEvent, cancellationToken);
-                var reply = await _replyGenerator.GenerateReplyAsync(context, cancellationToken);
+                string? reply;
+                if (string.IsNullOrWhiteSpace(commentEvent.CommentText))
+                {
+                    reply = await GetMediaReplyAsync(context, cancellationToken);
+                    if (reply is null)
+                    {
+                        commentEvent.Status = FacebookCommentEventStatus.Skipped;
+                        commentEvent.SkipReason = "Comment has no supported sticker or GIF attachment.";
+                        commentEvent.UpdatedAt = DateTime.UtcNow;
+                        commentEvent.ProcessedAt = commentEvent.UpdatedAt;
+                        await _context.SaveChangesAsync(cancellationToken);
+                        return;
+                    }
+                }
+                else
+                {
+                    reply = await _replyGenerator.GenerateReplyAsync(context, cancellationToken);
+                }
 
                 commentEvent.GeneratedReply = reply;
                 commentEvent.UpdatedAt = DateTime.UtcNow;
@@ -101,7 +118,12 @@ namespace Smapi.API.Services
             }
 
             var context = await BuildContextAsync(commentEvent, cancellationToken);
-            var reply = FirstNonEmpty(overrideReply, commentEvent.GeneratedReply)
+            var isMediaOnly = string.IsNullOrWhiteSpace(commentEvent.CommentText);
+            var mediaReply = isMediaOnly
+                ? await GetMediaReplyAsync(context, cancellationToken)
+                    ?? throw new InvalidOperationException("Comment has no supported sticker or GIF attachment.")
+                : null;
+            var reply = FirstNonEmpty(overrideReply, commentEvent.GeneratedReply, mediaReply)
                 ?? await _replyGenerator.GenerateReplyAsync(context, cancellationToken);
 
             var replyId = await _publisher.ReplyToCommentAsync(
@@ -158,12 +180,32 @@ namespace Smapi.API.Services
                 throw new InvalidOperationException("Facebook Page access token is missing.");
             }
 
-            if (string.IsNullOrWhiteSpace(commentEvent.CommentText))
+            return new FacebookCommentReplyContext(page, setting, commentEvent);
+        }
+
+        private async Task<string?> GetMediaReplyAsync(FacebookCommentReplyContext context, CancellationToken cancellationToken)
+        {
+            var comment = context.Event;
+            // Older skipped events are not requeued automatically, and own-Page events must never be replied to.
+            if (!string.Equals(comment.Verb, "add", StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrWhiteSpace(comment.CommentAuthorId)
+                || string.Equals(comment.CommentAuthorId, context.Page.PageId, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            var kind = FacebookCommentMedia.FromPayload(comment.RawPayload);
+            if (kind is null)
             {
-                throw new InvalidOperationException("Comment text is empty.");
+                kind = await _publisher.GetReactionMediaKindAsync(comment.CommentId, context.Page.AccessToken,
+                    context.Setting.GraphApiVersion, cancellationToken);
+                if (kind is null) return null;
+                comment.RawPayload = FacebookCommentMedia.SaveResolvedKind(comment.RawPayload, kind);
             }
 
-            return new FacebookCommentReplyContext(page, setting, commentEvent);
+            var language = context.Setting.Language ?? "";
+            return language.StartsWith("fr", StringComparison.OrdinalIgnoreCase)
+                || language.Contains("French", StringComparison.OrdinalIgnoreCase)
+                ? "Merci pour la r\u00e9action ! \U0001f60a"
+                : "Thanks for the reaction! \U0001f60a";
         }
 
         private static string? FirstNonEmpty(params string?[] values)
