@@ -2,8 +2,8 @@
 
 import './comments-editorial.css';
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 interface AutoReplySettings {
   userId: string;
@@ -40,6 +40,8 @@ interface CommentEvent {
   processedAt?: string;
 }
 
+const COMMENTS_PER_PAGE = 5;
+
 const DEFAULT_SETTINGS: AutoReplySettings = {
   userId: "",
   pageId: "",
@@ -52,78 +54,211 @@ const DEFAULT_SETTINGS: AutoReplySettings = {
   graphApiVersion: "v24.0",
 };
 
+interface PageOption {
+  pageId: string;
+  pageName: string;
+  userId: string;
+}
+
+function pageKey(page: PageOption) {
+  return JSON.stringify([page.pageId, page.userId]);
+}
+
 export default function FacebookCommentsPage() {
   const params = useParams<{ pageId: string }>();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const routePageId = useMemo(() => safeDecode(params.pageId), [params.pageId]);
-  const initialUserId = searchParams.get("userId") || "";
-  const [userId, setUserId] = useState(initialUserId);
+  const routeUserId = searchParams.get("userId")?.trim() || "";
+  const [pages, setPages] = useState<PageOption[] | null>(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [storedOwner, setStoredOwner] = useState("");
+  const [pendingPage, setPendingPage] = useState<PageOption>();
+  const [isNavigating, startTransition] = useTransition();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/smapi/Pages/facebook", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load connected pages.");
+        const data = await response.json() as unknown;
+        if (!Array.isArray(data)) throw new Error("Could not read connected pages.");
+        if (controller.signal.aborted) return;
+        try { setStoredOwner(window.localStorage.getItem("smapi_user_id") || ""); } catch {}
+        const verified = data.flatMap((entry: Partial<PageOption> | null) => {
+          if (typeof entry?.pageId !== "string" || !entry.pageId || typeof entry.userId !== "string" || !entry.userId) return [];
+          const pageName = typeof entry.pageName === "string" && entry.pageName.trim() ? entry.pageName : "Page " + entry.pageId;
+          return [{ pageId: entry.pageId, userId: entry.userId, pageName }];
+        });
+        setPages(verified);
+        setCatalogError(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalogError(true);
+      });
+    return () => controller.abort();
+  }, [catalogAttempt]);
+
+  const matches = pages?.filter((page) => page.pageId === routePageId) ?? [];
+  const currentPage = routeUserId
+    ? matches.find((page) => page.userId === routeUserId)
+    : matches.find((page) => page.userId === storedOwner) ?? (matches.length === 1 ? matches[0] : undefined);
+  const displayedPage = isNavigating ? pendingPage || currentPage : currentPage;
+  const pageLabel = displayedPage?.pageName || "Facebook Page";
+
+  return (
+    <div className="sm-editorial-replies">
+      <header className="sm-ar-header">
+        <nav className="sm-ar-crumbs" aria-label="Breadcrumb">
+          <Link href="/accounts/facebook">Facebook</Link>
+          <span aria-hidden="true">/</span>
+          <Link href="/accounts/facebook">{pageLabel}</Link>
+          <span aria-hidden="true">/</span>
+          <strong aria-current="page">Auto Replies</strong>
+        </nav>
+        <div className="sm-ar-title-row">
+          <div>
+            <h1>Facebook Auto Replies</h1>
+            <p>{pageLabel} · Per-page AI comment automation settings and approval inbox.</p>
+          </div>
+          <div className="sm-ar-page-tools">
+            <label className="sm-ar-field">
+              <span>Facebook Page</span>
+              <select value={displayedPage ? pageKey(displayedPage) : ""} disabled={!pages?.length}
+                onChange={(event) => {
+                  const page = pages?.find((option) => pageKey(option) === event.target.value);
+                  if (!page) return;
+                  setPendingPage(page);
+                  startTransition(() => {
+                    router.push("/accounts/facebook/" + encodeURIComponent(page.pageId) + "/comments?userId=" + encodeURIComponent(page.userId));
+                  });
+                }}>
+                <option value="" disabled>{pages ? (pages.length ? "Choose a page" : "No connected pages") : "Loading pages… "}</option>
+                {pages?.map((page) => {
+                  const duplicates = pages.filter((candidate) => candidate.pageName === page.pageName);
+                  const duplicateId = duplicates.some((candidate) => candidate.pageId === page.pageId && candidate.userId !== page.userId);
+                  return <option key={pageKey(page)} value={pageKey(page)}>{page.pageName}{duplicates.length > 1 ? " · " + (duplicateId ? page.userId : page.pageId) : ""}</option>;
+                })}
+              </select>
+            </label>
+            {displayedPage && (
+              <Link className="sm-ar-button" href={"/accounts/facebook/" + encodeURIComponent(displayedPage.pageId) + "/queue?userId=" + encodeURIComponent(displayedPage.userId)}>Upload Queue</Link>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {catalogError ? (
+        <p className="sm-ar-message" role="status">Could not load connected Facebook pages. <button type="button" className="sm-ar-button" onClick={() => { setCatalogError(false); setCatalogAttempt((attempt) => attempt + 1); }}>Retry</button></p>
+      ) : isNavigating || !pages ? (
+        <p className="sm-ar-message" role="status">{isNavigating ? "Loading this page…" : "Loading connected Facebook pages…"}</p>
+      ) : currentPage ? (
+        <AutoRepliesWorkspace key={pageKey(currentPage)} page={currentPage} />
+      ) : (
+        <p className="sm-ar-message" role="status">{pages.length ? "Choose a connected Facebook Page to load its settings and comments." : "Connect a Facebook Page before managing auto replies."}</p>
+      )}
+    </div>
+  );
+}
+
+function AutoRepliesWorkspace({ page }: { page: PageOption }) {
+  const routePageId = page.pageId;
+  const effectiveUserId = page.userId;
   const [settings, setSettings] = useState<AutoReplySettings>({ ...DEFAULT_SETTINGS, pageId: routePageId });
   const [events, setEvents] = useState<CommentEvent[]>([]);
+  const [inboxPage, setInboxPage] = useState(1);
+  const [totalEvents, setTotalEvents] = useState(0);
   const [message, setMessage] = useState("");
+  const [inboxError, setInboxError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isInboxLoading, setIsInboxLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const hasLoaded = useRef(false);
+  const inboxRequest = useRef<AbortController | null>(null);
+  const pageCount = Math.max(1, Math.ceil(totalEvents / COMMENTS_PER_PAGE));
+  const firstComment = (inboxPage - 1) * COMMENTS_PER_PAGE;
 
-  const effectiveUserId = userId.trim();
-
-  const loadData = useCallback(async (nextUserId = effectiveUserId) => {
-    setMessage("");
-    if (!nextUserId || !routePageId) {
-      setMessage("Enter the Page owner User ID to load auto-reply settings.");
-      return;
-    }
-
+  const loadSettings = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
-    window.localStorage.setItem("smapi_user_id", nextUserId);
+    try { window.localStorage.setItem("smapi_user_id", effectiveUserId); } catch {}
 
     try {
-      const [settingsResponse, eventsResponse] = await Promise.all([
-        fetch(`/api/smapi/FacebookWebhooks/settings/${encodeURIComponent(nextUserId)}/${encodeURIComponent(routePageId)}`),
-        fetch(`/api/smapi/FacebookWebhooks/events?userId=${encodeURIComponent(nextUserId)}&pageId=${encodeURIComponent(routePageId)}&take=100`),
-      ]);
-
-      if (!settingsResponse.ok) {
-        setMessage(`Could not load settings. Backend status ${settingsResponse.status}.`);
+      const url = "/api/smapi/FacebookWebhooks/settings/" + encodeURIComponent(effectiveUserId) + "/" + encodeURIComponent(routePageId);
+      const response = await fetch(url, { signal, cache: "no-store" });
+      if (signal?.aborted) return;
+      if (!response.ok) {
+        setMessage("Could not load settings. Backend status " + response.status + ".");
         return;
       }
 
-      const settingsData = await settingsResponse.json() as AutoReplySettings;
-      setSettings({
+      const loaded = await response.json() as AutoReplySettings;
+      if (!signal?.aborted) setSettings({
         ...DEFAULT_SETTINGS,
-        ...settingsData,
-        userId: nextUserId,
+        ...loaded,
+        userId: effectiveUserId,
         pageId: routePageId,
       });
-
-      if (eventsResponse.ok) {
-        const eventsData = await eventsResponse.json();
-        setEvents(Array.isArray(eventsData) ? eventsData as CommentEvent[] : []);
-      } else {
-        setEvents([]);
-        setMessage(`Settings loaded, but events could not be loaded. Backend status ${eventsResponse.status}.`);
-      }
     } catch {
-      setMessage("Could not connect to the backend server.");
+      if (!signal?.aborted) setMessage("Could not connect to the backend server.");
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
+    }
+  }, [effectiveUserId, routePageId]);
+
+  const loadInbox = useCallback(async (nextPage: number) => {
+    inboxRequest.current?.abort();
+    const request = new AbortController();
+    inboxRequest.current = request;
+    setIsInboxLoading(true);
+    setInboxError("");
+
+    try {
+      async function fetchPage(pageNumber: number) {
+        const query = new URLSearchParams({
+          userId: effectiveUserId,
+          pageId: routePageId,
+          take: String(COMMENTS_PER_PAGE),
+          skip: String((pageNumber - 1) * COMMENTS_PER_PAGE),
+        });
+        const response = await fetch("/api/smapi/FacebookWebhooks/events?" + query, { signal: request.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Backend status " + response.status + ".");
+        const total = Number(response.headers.get("X-Total-Count") ?? NaN);
+        if (!Number.isSafeInteger(total) || total < 0) throw new Error("The server has not enabled inbox pagination yet.");
+        const items = await response.json();
+        if (!Array.isArray(items) || items.length > COMMENTS_PER_PAGE) throw new Error("Could not read the comments.");
+        return { items: items as CommentEvent[], total };
+      }
+
+      let result = await fetchPage(nextPage);
+      if (request.signal.aborted) return;
+      const lastPage = Math.max(1, Math.ceil(result.total / COMMENTS_PER_PAGE));
+      if (nextPage > lastPage) {
+        nextPage = lastPage;
+        result = await fetchPage(nextPage);
+      }
+      if (request.signal.aborted) return;
+      setEvents(result.items);
+      setTotalEvents(result.total);
+      setInboxPage(nextPage);
+    } catch (error) {
+      if (!request.signal.aborted) setInboxError("Could not load comments. " + (error instanceof Error ? error.message : ""));
+    } finally {
+      if (!request.signal.aborted) setIsInboxLoading(false);
     }
   }, [effectiveUserId, routePageId]);
 
   useEffect(() => {
-    if (hasLoaded.current) {
-      return;
-    }
-
-    hasLoaded.current = true;
-    const storedUserId = initialUserId || window.localStorage.getItem("smapi_user_id") || "";
-    if (storedUserId) {
-      window.setTimeout(() => {
-        setUserId(storedUserId);
-        void loadData(storedUserId);
-      }, 0);
-    }
-  }, [initialUserId, loadData]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void loadSettings(controller.signal);
+      void loadInbox(1);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+      inboxRequest.current?.abort();
+    };
+  }, [loadInbox, loadSettings]);
 
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -154,7 +289,7 @@ export default function FacebookCommentsPage() {
 
       setSettings(data.settings as AutoReplySettings);
       setMessage("Auto-reply settings saved.");
-      await loadData(effectiveUserId);
+      await loadSettings();
     } catch {
       setMessage("Could not connect to the backend server.");
     } finally {
@@ -194,222 +329,137 @@ export default function FacebookCommentsPage() {
   };
 
   return (
-    <div className="sm-editorial-replies min-w-0 space-y-6 animate-in fade-in duration-700">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <Link href="/accounts/facebook" className="text-xs text-blue-300 hover:text-blue-200">← Facebook Pages</Link>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl mt-2">Facebook Auto Replies</h1>
-          <p className="mt-1 text-sm text-neutral-400">Page ID: {routePageId}</p>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            value={userId}
-            onChange={(event) => setUserId(event.target.value)}
-            className="w-full sm:w-56 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            placeholder="Owner/User ID"
-          />
-          <button
-            type="button"
-            onClick={() => loadData()}
-            disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-sm">sync</span>
-            {isLoading ? "Loading" : "Load"}
-          </button>
-        </div>
-      </div>
+    <>
+      {message && <p className="sm-ar-message" role="status">{message}</p>}
 
-      {message && (
-        <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
-          {message}
-        </div>
-      )}
-
-      <div className="sm-replies-workbench">
-      <form onSubmit={saveSettings} className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-white">Automation Settings</h2>
-            <p className="text-sm text-neutral-500 mt-1">Manual approval is safest: AI drafts a reply, then you approve before publishing.</p>
-          </div>
-          <label className="flex items-center gap-3 rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-200">
-            <input
-              checked={settings.enabled}
-              onChange={(event) => setSettings({ ...settings, enabled: event.target.checked })}
-              type="checkbox"
-              className="h-4 w-4 accent-blue-500"
-            />
-            Enable auto-reply watcher
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Mode</span>
-            <select
-              value={settings.mode}
-              onChange={(event) => setSettings({ ...settings, mode: event.target.value as AutoReplySettings["mode"] })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            >
-              <option value="ManualApproval">Manual approval</option>
-              <option value="Auto">Full auto publish</option>
-            </select>
-          </label>
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Language</span>
-            <input
-              value={settings.language}
-              onChange={(event) => setSettings({ ...settings, language: event.target.value })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            />
-          </label>
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Tone</span>
-            <input
-              value={settings.tone}
-              onChange={(event) => setSettings({ ...settings, tone: event.target.value })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            />
-          </label>
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Daily replies/post</span>
-            <input
-              type="number"
-              min={1}
-              value={settings.maxRepliesPerPostPerDay}
-              onChange={(event) => setSettings({ ...settings, maxRepliesPerPostPerDay: Number(event.target.value) || 1 })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            />
-          </label>
-        </div>
-
-        <label className="space-y-1 block">
-          <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">AI Reply Prompt</span>
-          <textarea
-            rows={4}
-            value={settings.prompt}
-            onChange={(event) => setSettings({ ...settings, prompt: event.target.value })}
-            className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none resize-y"
-          />
-        </label>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Ignore keywords</span>
-            <input
-              value={settings.ignoreKeywords || ""}
-              onChange={(event) => setSettings({ ...settings, ignoreKeywords: event.target.value })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-              placeholder="spam, price, refund"
-            />
-          </label>
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Manual approval keywords</span>
-            <input
-              value={settings.escalationKeywords || ""}
-              onChange={(event) => setSettings({ ...settings, escalationKeywords: event.target.value })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-              placeholder="complaint, angry, refund"
-            />
-          </label>
-        </div>
-
-        <button
-          type="submit"
-          disabled={isSaving}
-          className="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-all disabled:opacity-50"
-        >
-          {isSaving ? "Saving..." : "Save Auto Reply Settings"}
-        </button>
-      </form>
-
-      <section className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-white">Comment Inbox</h2>
-            <p className="text-sm text-neutral-500 mt-1">Webhook comments, AI drafts, and publish status.</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => loadData()}
-            className="px-4 py-2 rounded-lg bg-white/5 text-sm font-bold text-white hover:bg-white/10 border border-white/5"
-          >
-            Refresh
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {events.map((commentEvent) => (
-            <article key={commentEvent.id} className="rounded-xl border border-white/5 bg-black/30 p-4 space-y-3">
-              <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${statusClass(commentEvent.status)}`}>
-                      {commentEvent.status}
-                    </span>
-                    <span className="text-xs text-neutral-500">{new Date(commentEvent.receivedAt).toLocaleString()}</span>
-                  </div>
-                  <p className="mt-2 text-sm text-neutral-400">
-                    {commentEvent.commentAuthorName || "Unknown commenter"} commented:
-                  </p>
-                  <p className="text-white mt-1">{commentEvent.commentText || "-"}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {(commentEvent.status === "PendingApproval" || commentEvent.generatedReply) && commentEvent.status !== "Replied" && (
-                    <button
-                      type="button"
-                      onClick={() => approveEvent(commentEvent)}
-                      className="px-3 py-2 rounded-lg bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-500"
-                    >
-                      Approve
-                    </button>
-                  )}
-                  {commentEvent.status !== "Replied" && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => runEventAction(commentEvent.id, "retry")}
-                        className="px-3 py-2 rounded-lg bg-white/5 text-xs font-bold text-white hover:bg-white/10 border border-white/5"
-                      >
-                        Retry
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => runEventAction(commentEvent.id, "skip")}
-                        className="px-3 py-2 rounded-lg bg-red-500/10 text-xs font-bold text-red-200 hover:bg-red-500/20 border border-red-500/20"
-                      >
-                        Skip
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {commentEvent.generatedReply && (
-                <div className="rounded-lg border border-blue-500/10 bg-blue-500/5 px-4 py-3">
-                  <p className="text-[10px] uppercase tracking-widest font-bold text-blue-200">AI draft / published reply</p>
-                  <p className="text-sm text-blue-50 mt-1">{commentEvent.generatedReply}</p>
-                </div>
-              )}
-
-              {(commentEvent.skipReason || commentEvent.errorMessage) && (
-                <p className="text-xs text-amber-200">
-                  {commentEvent.skipReason || commentEvent.errorMessage}
-                </p>
-              )}
-            </article>
-          ))}
-
-          {events.length === 0 && (
-            <div className="rounded-xl border border-white/5 bg-black/20 px-4 py-12 text-center text-sm text-neutral-500">
-              No Facebook comment webhook events yet.
+      <div className="sm-ar-workbench">
+        <section className="sm-ar-card sm-ar-settings" aria-label="Automation settings">
+          <form onSubmit={saveSettings} className="sm-ar-form">
+            <div className="sm-ar-form-heading">
+              <h2>Automation Settings</h2>
+              <label className="sm-ar-enabled">
+                <input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings({ ...settings, enabled: event.target.checked })} />
+                <span>Enabled</span>
+              </label>
             </div>
+
+            <label className="sm-ar-field">
+              <span>Publish mode</span>
+              <select value={settings.mode} onChange={(event) => setSettings({ ...settings, mode: event.target.value as AutoReplySettings["mode"] })}>
+                <option value="ManualApproval">Manual approval</option>
+                <option value="Auto">Full auto publish</option>
+              </select>
+            </label>
+
+            <div className="sm-ar-fields-row">
+              <label className="sm-ar-field">
+                <span>Language</span>
+                <input value={settings.language} onChange={(event) => setSettings({ ...settings, language: event.target.value })} />
+              </label>
+              <label className="sm-ar-field">
+                <span>Tone</span>
+                <input value={settings.tone} onChange={(event) => setSettings({ ...settings, tone: event.target.value })} />
+              </label>
+              <label className="sm-ar-field">
+                <span>Daily replies / post</span>
+                <input className="sm-ar-mono" type="number" min={1} value={settings.maxRepliesPerPostPerDay}
+                  onChange={(event) => setSettings({ ...settings, maxRepliesPerPostPerDay: Number(event.target.value) || 1 })} />
+              </label>
+            </div>
+
+            <label className="sm-ar-field">
+              <span>AI Reply Prompt</span>
+              <textarea rows={3} value={settings.prompt} onChange={(event) => setSettings({ ...settings, prompt: event.target.value })} />
+            </label>
+            <label className="sm-ar-field">
+              <span>Ignore keywords</span>
+              <input value={settings.ignoreKeywords || ""} onChange={(event) => setSettings({ ...settings, ignoreKeywords: event.target.value })} placeholder="spam, price, refund" />
+            </label>
+            <label className="sm-ar-field">
+              <span>Manual approval keywords</span>
+              <input value={settings.escalationKeywords || ""} onChange={(event) => setSettings({ ...settings, escalationKeywords: event.target.value })} placeholder="complaint, angry, refund" />
+            </label>
+
+            <div className="sm-ar-save">
+              <button type="submit" disabled={isSaving || isLoading || !settings.userId} className="sm-ar-button sm-ar-primary">
+                {isSaving ? "Saving…" : "Save settings"}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section className="sm-ar-card sm-ar-inbox" aria-label="Comment inbox" aria-busy={isInboxLoading}>
+          <div className="sm-ar-inbox-heading">
+            <h2>Comment Inbox</h2>
+            <div className="sm-ar-inbox-tools">
+              <span>{totalEvents} recent {totalEvents === 1 ? "comment" : "comments"}</span>
+              <button type="button" className="sm-ar-refresh" onClick={() => loadInbox(inboxPage)} disabled={isInboxLoading} aria-label="Refresh comment inbox" title="Refresh comment inbox">
+                <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="sm-ar-events">
+            {events.map((commentEvent) => (
+              <article key={commentEvent.id} className="sm-ar-event">
+                <div className="sm-ar-event-top">
+                  <div className="sm-ar-event-byline">
+                    <strong>{commentEvent.commentAuthorName || "Unknown commenter"}</strong>
+                    <time dateTime={commentEvent.receivedAt}>{new Date(commentEvent.receivedAt).toLocaleString()}</time>
+                  </div>
+                  <span className="sm-ar-status" data-status={commentEvent.status}>
+                    <span className="material-symbols-outlined" aria-hidden="true">{statusIcon(commentEvent.status)}</span>
+                    {commentEvent.status === "PendingApproval" ? "Pending approval" : commentEvent.status}
+                  </span>
+                </div>
+
+                <p className="sm-ar-comment">{commentEvent.commentText ? <>“{commentEvent.commentText}”</> : "–"}</p>
+
+                {commentEvent.generatedReply && (
+                  <div className="sm-ar-reply">
+                    <p>{commentEvent.status === "Replied" ? "Published reply" : "Drafted reply"}</p>
+                    <div>{commentEvent.generatedReply}</div>
+                  </div>
+                )}
+
+                {(commentEvent.skipReason || commentEvent.errorMessage) && (
+                  <p className="sm-ar-note">{commentEvent.skipReason || commentEvent.errorMessage}</p>
+                )}
+
+                {commentEvent.status !== "Replied" && (
+                  <div className="sm-ar-event-actions">
+                    <button type="button" className="sm-ar-button" onClick={() => runEventAction(commentEvent.id, "retry")}>Retry</button>
+                    <button type="button" className="sm-ar-button" onClick={() => runEventAction(commentEvent.id, "skip")}>Ignore</button>
+                    {(commentEvent.status === "PendingApproval" || commentEvent.generatedReply) && (
+                      <button type="button" className="sm-ar-button sm-ar-primary" onClick={() => approveEvent(commentEvent)}>Approve &amp; Reply</button>
+                    )}
+                  </div>
+                )}
+              </article>
+            ))}
+
+            {inboxError ? <p className="sm-ar-empty" role="status">{inboxError}</p> : events.length === 0 && (
+              <p className="sm-ar-empty">{isInboxLoading ? "Loading comments…" : "No Facebook comment webhook events yet."}</p>
+            )}
+          </div>
+          {totalEvents > 0 && (
+            <nav className="sm-ar-pagination" aria-label="Comment inbox pagination">
+              <span aria-live="polite">{firstComment + 1}–{firstComment + events.length} of {totalEvents}</span>
+              <div>
+                <button className="sm-ar-page-arrow" type="button" aria-label="Previous comments" disabled={isInboxLoading || inboxPage <= 1}
+                  onClick={() => loadInbox(inboxPage - 1)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+                </button>
+                <button className="sm-ar-page-arrow" type="button" aria-label="Next comments" disabled={isInboxLoading || inboxPage >= pageCount}
+                  onClick={() => loadInbox(inboxPage + 1)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </button>
+              </div>
+            </nav>
           )}
-        </div>
-      </section>
+        </section>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -421,17 +471,12 @@ function safeDecode(value: string) {
   }
 }
 
-function statusClass(status: string) {
+function statusIcon(status: string) {
   switch (status) {
-    case "Replied":
-      return "bg-emerald-500/15 text-emerald-200 border border-emerald-500/20";
-    case "PendingApproval":
-      return "bg-blue-500/15 text-blue-200 border border-blue-500/20";
-    case "Failed":
-      return "bg-red-500/15 text-red-200 border border-red-500/20";
-    case "Skipped":
-      return "bg-amber-500/15 text-amber-200 border border-amber-500/20";
-    default:
-      return "bg-white/10 text-neutral-200 border border-white/10";
+    case "Replied": return "check_circle";
+    case "PendingApproval": return "schedule";
+    case "Failed": return "error";
+    case "Skipped": return "block";
+    default: return "info";
   }
 }
