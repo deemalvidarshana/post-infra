@@ -775,12 +775,6 @@ export default function QueuePage() {
               </button>
             </div>
           </section>
-          <dl className="sm-q-counts" aria-label="Queue setup counts">
-            <div><dt>Downloaded {sourcePlatform}</dt><dd>{posts.length}</dd></div>
-            <div><dt>Ready to queue</dt><dd>{queueablePosts.length}</dd></div>
-            <div><dt>Queued to reschedule</dt><dd>{reschedulableQueuedJobs.length}</dd></div>
-            <div><dt>Daily slots</dt><dd>{dailyTimes.length}</dd></div>
-          </dl>
           {message && <p className="sm-q-message" role="status">{message}</p>}
         </form>
       </div>
