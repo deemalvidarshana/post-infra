@@ -1,5 +1,6 @@
 "use client";
 
+import './settings-editorial.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface LocalStorageSettingsResponse {
@@ -254,7 +255,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
+    <div className="sm-editorial-settings space-y-8 animate-in fade-in duration-700">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Settings</h1>
@@ -268,10 +269,20 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <section className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-6">
+
+      <div className="sm-settings-layout">
+        <nav className="sm-settings-index" aria-label="On this page">
+          <a href="#local-downloads">Local Downloads</a>
+          <a href="#apify-api">Apify API</a>
+          <a href="#backup-migration">Backup &amp; Migration</a>
+          <a href="#ai-provider">AI Provider</a>
+          <a href="#automation">Automation</a>
+        </nav>
+        <div className="sm-settings-sections">
+      <section className="contents">
         <div className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-white">Local Downloads</h2>
+            <h2 id="local-downloads" className="text-lg font-bold text-white">Local Downloads</h2>
             <p className="text-sm text-neutral-500 mt-1">Scraped reels are saved on this machine inside a folder named after each Facebook Page.</p>
           </div>
 
@@ -302,7 +313,7 @@ export default function SettingsPage() {
 
         <form onSubmit={saveApifySettings} className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-white">Apify API</h2>
+            <h2 id="apify-api" className="text-lg font-bold text-white">Apify API</h2>
             <p className="text-sm text-neutral-500 mt-1">One global key used by every Facebook Page scrape.</p>
           </div>
 
@@ -357,7 +368,7 @@ export default function SettingsPage() {
       <section>
         <div className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-white">Backup & Migration</h2>
+            <h2 id="backup-migration" className="text-lg font-bold text-white">Backup & Migration</h2>
             <p className="text-sm text-neutral-500 mt-1">
               Download a portable backup before moving this project to another VPS.
             </p>
@@ -407,7 +418,7 @@ export default function SettingsPage() {
       <section>
         <form onSubmit={saveAiProviderSettings} className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-white">AI Provider</h2>
+            <h2 id="ai-provider" className="text-lg font-bold text-white">AI Provider</h2>
             <p className="text-sm text-neutral-500 mt-1">Choose Groq, OpenRouter or AI Router for AI captions and Facebook auto-replies.</p>
           </div>
 
@@ -511,7 +522,7 @@ export default function SettingsPage() {
       <section>
         <div className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
           <div>
-            <h2 className="text-lg font-bold text-white">Automation</h2>
+            <h2 id="automation" className="text-lg font-bold text-white">Automation</h2>
             <p className="text-sm text-neutral-500 mt-1">Defaults for social media collection workflows.</p>
           </div>
 
@@ -531,6 +542,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </section>
+        </div>
+      </div>
     </div>
   );
 }
