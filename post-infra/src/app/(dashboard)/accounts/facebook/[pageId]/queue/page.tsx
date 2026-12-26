@@ -739,7 +739,7 @@ export default function QueuePage() {
                 <input value={publishForm.graphApiVersion} onChange={(event) => setPublishForm({ ...publishForm, graphApiVersion: event.target.value })} placeholder="v24.0" />
               </label>
               <label><span>Page Access Token</span>
-                <input type="password" autoComplete="off" value={pageForm.accessToken} onChange={(event) => setPageForm({ ...pageForm, accessToken: event.target.value })} placeholder="EAAB…" />
+                <textarea rows={1} className="sm-q-token" autoComplete="off" spellCheck={false} autoCapitalize="none" value={pageForm.accessToken} onChange={(event) => setPageForm({ ...pageForm, accessToken: event.target.value })} placeholder="EAAB…" />
               </label>
             </div>
             {userId.trim() && !isLoading && pages.length === 0 && <p className="sm-q-notice">No connected pages found for this User ID.</p>}
