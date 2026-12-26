@@ -1,0 +1,3 @@
+.sm-editorial-reels .sm-acquisition-form,.sm-editorial-reels .sm-acquisition-queue {padding:clamp(14px,2.2vw,22px);min-width:0;}
+.sm-editorial-reels .sm-acquisition-form :is(textarea,input) {max-width:100%;}
+.sm-editorial-reels .sm-acquisition-queue :is(thead,header) {border-bottom:1px solid var(--sm-line);}

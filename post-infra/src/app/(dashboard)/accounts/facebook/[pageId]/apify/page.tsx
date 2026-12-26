@@ -1,5 +1,6 @@
 "use client";
 
+import './apify-editorial.css';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -538,7 +539,7 @@ export default function FacebookApifyPage() {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
+    <div className="sm-editorial-reels space-y-8 animate-in fade-in duration-700">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <Link href="/accounts/facebook" className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-white transition-colors mb-4">
@@ -567,7 +568,7 @@ export default function FacebookApifyPage() {
         </div>
       </div>
 
-      <section className="glass-panel p-6 rounded-xl border border-white/5">
+      <section className="sm-acquisition-form glass-panel p-6 rounded-xl border border-white/5">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-xl font-bold text-white">{selectedPlatformLabel} Scraper</h2>
@@ -658,7 +659,7 @@ export default function FacebookApifyPage() {
         )}
       </section>
 
-      <section id="logs" className="glass-panel p-6 rounded-xl border border-white/5 scroll-mt-24">
+      <section id="logs" className="sm-acquisition-queue glass-panel p-6 rounded-xl border border-white/5 scroll-mt-24">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-4">
           <div>
             <h2 className="text-xl font-bold text-white">View Logs</h2>
