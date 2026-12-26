@@ -6,6 +6,8 @@ namespace Smapi.API.Services
 {
     public interface IFacebookCommentsPublisher
     {
+        Task<bool> LikeCommentAsync(string commentId, string pageAccessToken, string graphApiVersion, CancellationToken cancellationToken);
+
         Task<string?> GetReactionMediaKindAsync(string commentId, string pageAccessToken, string graphApiVersion, CancellationToken cancellationToken);
 
         Task<string?> ReplyToCommentAsync(
@@ -29,6 +31,24 @@ namespace Smapi.API.Services
         {
             _httpClient = httpClient;
             _logger = logger;
+        }
+
+        public async Task<bool> LikeCommentAsync(string commentId, string pageAccessToken,
+            string graphApiVersion, CancellationToken cancellationToken)
+        {
+            var version = Uri.EscapeDataString(NormalizeGraphApiVersion(graphApiVersion));
+            var id = Uri.EscapeDataString(commentId);
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                $"https://graph.facebook.com/{version}/{id}/likes");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pageAccessToken);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            using var response = await _httpClient.SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode) return false;
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+            return document.RootElement.ValueKind == JsonValueKind.True
+                || (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True);
         }
 
         public async Task<string?> GetReactionMediaKindAsync(

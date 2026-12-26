@@ -19,15 +19,17 @@ namespace Smapi.API.Services
         private readonly SmapiDbContext _context;
         private readonly IFacebookCommentReplyGenerator _replyGenerator;
         private readonly IFacebookCommentsPublisher _publisher;
+        private readonly ILogger<FacebookCommentReplyProcessor> _logger;
 
         public FacebookCommentReplyProcessor(
             SmapiDbContext context,
             IFacebookCommentReplyGenerator replyGenerator,
-            IFacebookCommentsPublisher publisher)
+            IFacebookCommentsPublisher publisher, ILogger<FacebookCommentReplyProcessor> logger)
         {
             _context = context;
             _replyGenerator = replyGenerator;
             _publisher = publisher;
+            _logger = logger;
         }
 
         public async Task ProcessQueuedAsync(int eventId, CancellationToken cancellationToken)
@@ -92,6 +94,7 @@ namespace Smapi.API.Services
                 commentEvent.ProcessedAt = DateTime.UtcNow;
                 commentEvent.UpdatedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync(cancellationToken);
+                await TryLikeAfterReplyAsync(context, replyId, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -143,8 +146,33 @@ namespace Smapi.API.Services
             commentEvent.ProcessedAt = DateTime.UtcNow;
             commentEvent.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync(cancellationToken);
+            await TryLikeAfterReplyAsync(context, replyId, cancellationToken);
 
             return commentEvent;
+        }
+
+        private async Task TryLikeAfterReplyAsync(FacebookCommentReplyContext context, string? replyId,
+            CancellationToken cancellationToken)
+        {
+            var item = context.Event;
+            if (!context.Setting.AutoLikeAfterReply || string.IsNullOrWhiteSpace(replyId)
+                || string.IsNullOrWhiteSpace(item.CommentAuthorId)
+                || string.Equals(item.CommentAuthorId, context.Page.PageId, StringComparison.OrdinalIgnoreCase)
+                || cancellationToken.IsCancellationRequested)
+                return;
+
+            try
+            {
+                if (!await _publisher.LikeCommentAsync(item.CommentId, context.Page.AccessToken,
+                    context.Setting.GraphApiVersion, cancellationToken))
+                    _logger.LogWarning("Facebook did not confirm Like for comment {CommentId}; the published reply is unchanged.", item.CommentId);
+            }
+            catch (Exception ex)
+            {
+                // The reply is already saved. A Like failure must not mark it failed or cause a duplicate reply.
+                _logger.LogWarning("Facebook Like did not complete for comment {CommentId} ({ErrorType}); the published reply is unchanged.",
+                    item.CommentId, ex.GetType().Name);
+            }
         }
 
         private async Task<FacebookCommentReplyContext> BuildContextAsync(

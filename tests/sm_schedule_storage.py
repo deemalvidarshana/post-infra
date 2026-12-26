@@ -156,3 +156,20 @@ assert result["media-own"]["status"] == result["media-unknown-author"]["status"]
 assert "avoid reply loops" in result["media-own"]["skipReason"]
 assert "ignore keyword" in result["media-text"]["skipReason"]
 print("Signed GIF and sticker webhooks produce French drafts; duplicate, own-Page, missing author and ignore checks passed.")
+
+settings_url = webhooks + "/settings/schedule-test-user/media-fixture-page"
+with urlopen(settings_url, timeout=10) as response:
+    assert json.load(response)["autoLikeAfterReply"] is False
+with urlopen(Request(webhooks + "/settings", method="PUT",
+                     data=json.dumps({**data, "autoLikeAfterReply": True}).encode(),
+                     headers={"Content-Type": "application/json"}), timeout=10) as response:
+    assert response.status == 200
+# An older client saving unrelated settings must not overwrite the preference.
+with urlopen(Request(webhooks + "/settings", method="PUT", data=json.dumps(data).encode(),
+                     headers={"Content-Type": "application/json"}), timeout=10) as response:
+    assert response.status == 200
+with urlopen(settings_url, timeout=10) as response:
+    assert json.load(response)["autoLikeAfterReply"] is True
+with urlopen(webhooks + "/settings/schedule-test-user/page-b", timeout=10) as response:
+    assert json.load(response)["autoLikeAfterReply"] is False
+print("Like preference is opt-in, per Page, and compatible with older clients.")

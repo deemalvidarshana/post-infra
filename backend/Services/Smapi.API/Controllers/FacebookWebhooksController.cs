@@ -181,6 +181,7 @@ namespace Smapi.API.Controllers
             }
 
             setting.Enabled = request.Enabled;
+            if (request.AutoLikeAfterReply.HasValue) setting.AutoLikeAfterReply = request.AutoLikeAfterReply.Value;
             setting.Mode = NormalizeMode(request.Mode);
             setting.Prompt = NormalizePrompt(request.Prompt);
             setting.Tone = string.IsNullOrWhiteSpace(request.Tone) ? "Friendly" : request.Tone.Trim();
@@ -395,6 +396,7 @@ namespace Smapi.API.Controllers
                 UserId = setting.UserId,
                 PageId = setting.PageId,
                 Enabled = setting.Enabled,
+                AutoLikeAfterReply = setting.AutoLikeAfterReply,
                 Mode = setting.Mode,
                 Prompt = setting.Prompt,
                 Tone = setting.Tone,

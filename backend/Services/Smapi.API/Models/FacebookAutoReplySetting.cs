@@ -22,6 +22,8 @@ namespace Smapi.API.Models
 
         public bool Enabled { get; set; }
 
+        public bool AutoLikeAfterReply { get; set; }
+
         [Required]
         [MaxLength(32)]
         public string Mode { get; set; } = FacebookAutoReplyMode.ManualApproval;

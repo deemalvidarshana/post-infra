@@ -14,6 +14,8 @@ namespace Smapi.API.Models.DTOs
 
         public bool Enabled { get; set; }
 
+        public bool? AutoLikeAfterReply { get; set; }
+
         [MaxLength(32)]
         public string? Mode { get; set; }
 
@@ -46,6 +48,8 @@ namespace Smapi.API.Models.DTOs
         public string PageId { get; set; } = string.Empty;
 
         public bool Enabled { get; set; }
+
+        public bool AutoLikeAfterReply { get; set; }
 
         public string Mode { get; set; } = string.Empty;
 

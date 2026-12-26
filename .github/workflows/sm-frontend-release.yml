@@ -53,6 +53,7 @@ jobs:
             sleep 1
           done
           python3 tests/sm_schedule_storage.py || { tail -80 "$RUNNER_TEMP/schedule-api.log"; exit 1; }
+          dotnet run --project tests/SmapiLikeHarness --configuration Release
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
