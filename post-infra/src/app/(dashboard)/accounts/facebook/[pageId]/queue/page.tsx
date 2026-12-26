@@ -1077,7 +1077,7 @@ export default function QueuePage() {
             <label className="sm-q-check mt-2" htmlFor="sm-ql-auto-delete-copy">
               <input id="sm-ql-auto-delete-copy" name="autoDeleteLocalCopy" type="checkbox" className="sm-ql-check !w-4 !p-0 shrink-0"
                 aria-describedby="sm-ql-auto-delete-help" />
-              <span>Remove the VPS video copy after Facebook confirms scheduling</span>
+              <span>Remove the VPS video copy after Facebook publishes the Reel</span>
             </label>
             <p id="sm-ql-auto-delete-help" className="text-xs text-[var(--sm-muted)]">
               If a Story or another job still needs the file, we keep it until it&apos;s safe to remove. Queue records are kept.

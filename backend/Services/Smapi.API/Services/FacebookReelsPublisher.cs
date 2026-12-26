@@ -180,10 +180,31 @@ namespace Smapi.API.Services
                 return new(null, null, error);
             var publishStatus = GetOptionalString(phase, "publish_status");
             var time = GetOptionalString(phase, "publish_time");
-            return new(publishStatus,
-                long.TryParse(time, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp) ? timestamp : null,
+            return new(publishStatus, ParseNativePublishTime(time),
                 error || publishStatus == "error" || GetOptionalString(phase, "status") == "error",
                 mediaReady);
+        }
+
+        private static long? ParseNativePublishTime(string? value)
+        {
+            if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unix))
+                return unix;
+            if (string.IsNullOrEmpty(value))
+                return null;
+
+            // Graph may return an ISO 8601 timestamp with an offset such as +0000.
+            // Require an explicit zone; never infer the server's local time zone.
+            if (value.Length >= 5 && (value[^5] is '+' or '-')
+                && char.IsAsciiDigit(value[^4]) && char.IsAsciiDigit(value[^3])
+                && char.IsAsciiDigit(value[^2]) && char.IsAsciiDigit(value[^1]))
+                value = value.Insert(value.Length - 2, ":");
+
+            var formats = new[] { "yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'" };
+            if (!DateTimeOffset.TryParseExact(value, formats, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var parsed) || parsed.Ticks % TimeSpan.TicksPerSecond != 0)
+                return null;
+            return parsed.ToUnixTimeSeconds();
         }
 
         private static string? PhaseStatus(JsonElement status, string field) =>

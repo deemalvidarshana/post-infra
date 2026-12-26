@@ -38,6 +38,31 @@ internal static class NativeReelProtocol
             Require(status is { PublishStatus: "scheduled", HasError: false, MediaReady: true } && status.PublishTimeUnix == timestamp,
                 "scheduled status and timestamp were both confirmed");
             Require(handler.Calls == 4 && handler.FinishCount == 1, "not re-finished when the response was lost");
+            var instant = DateTimeOffset.FromUnixTimeSeconds(timestamp);
+            foreach (var value in new[] {
+                instant.ToString("yyyy-MM-dd'T'HH:mm:ss") + "+0000",
+                instant.ToString("yyyy-MM-dd'T'HH:mm:ss") + "Z",
+                instant.ToOffset(TimeSpan.FromMinutes(330)).ToString("yyyy-MM-dd'T'HH:mm:sszzz"),
+                instant.ToString("yyyy-MM-dd'T'HH:mm:ss") + ".000Z",
+                timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            })
+            {
+                handler.TimeOverride = System.Text.Json.JsonSerializer.Serialize(value);
+                status = await publisher.GetNativeStatusAsync("fixture-video", "fixture-token", "v24.0", default);
+                Require(status.PublishTimeUnix == timestamp, "parses exact Meta timestamp with explicit zone");
+            }
+            foreach (var value in new[] { instant.ToString("yyyy-MM-dd'T'HH:mm:ss"), "2026-02-30T10:00:00Z",
+                instant.ToString("yyyy-MM-dd'T'HH:mm:ss") + ".500Z" })
+            {
+                handler.TimeOverride = System.Text.Json.JsonSerializer.Serialize(value);
+                status = await publisher.GetNativeStatusAsync("fixture-video", "fixture-token", "v24.0", default);
+                Require(status.PublishTimeUnix is null, "does not guess a time zone, valid date, or fractional second");
+            }
+            handler.TimeOverride = System.Text.Json.JsonSerializer.Serialize(instant.AddMinutes(1).ToString("O"));
+            status = await publisher.GetNativeStatusAsync("fixture-video", "fixture-token", "v24.0", default);
+            Require(status.PublishTimeUnix == timestamp + 60 && handler.FinishCount == 1,
+                "different remote time stays different without sending again");
+
             Console.WriteLine("Native Reel mock: schedule window, binary upload, exact epoch, persisted remote ID, and non-repeating reconciliation passed.");
         }
         finally { File.Delete(file); }
@@ -59,6 +84,7 @@ internal static class NativeReelProtocol
         public int Calls { get; private set; }
         public int FinishCount { get; private set; }
         public bool RemoteIdPersisted { get; set; }
+        public string? TimeOverride { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
@@ -67,7 +93,7 @@ internal static class NativeReelProtocol
             {
                 Require(uri.AbsoluteUri == "https://graph.facebook.com/v24.0/fixture-video?fields=status", "fetches the known Reel");
                 Require(request.Headers.Authorization?.Parameter == "fixture-token", "uses bearer header for status");
-                return Json("""{"status":{"video_status":"ready","publishing_phase":{"publish_status":"scheduled","publish_time":""" + timestamp + "}}}");
+                return Json("""{"status":{"video_status":"ready","publishing_phase":{"publish_status":"scheduled","publish_time":""" + (TimeOverride ?? timestamp.ToString(System.Globalization.CultureInfo.InvariantCulture)) + "}}}");
             }
             var body = await request.Content!.ReadAsStringAsync(token);
             if (uri.Host == "rupload.facebook.com")

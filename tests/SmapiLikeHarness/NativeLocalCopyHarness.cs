@@ -46,6 +46,8 @@ internal static class NativeLocalCopyHarness
                 UserId = owner, PageId = page, VideoSourceUrl = "https://example.invalid/other", S3Key = "shared.mp4",
                 Status = FacebookReelUploadJobStatus.Paused, ScheduledFor = DateTime.UtcNow.AddDays(5)
             };
+            var waitingReel = New("reel-pending.mp4");
+            waitingReel.Status = FacebookReelUploadJobStatus.FacebookManaged;
             var waitingStory = New("story-pending.mp4");
             waitingStory.PublishAsStory = true;
             var publishedStory = New("story-confirmed.mp4");
@@ -63,17 +65,21 @@ internal static class NativeLocalCopyHarness
                 S3UploadStatus = FacebookPostS3UploadStatus.Downloaded
             };
             confirmed.FacebookPostUrl = source;
-            db.AddRange(confirmed, other, waitingStory, publishedStory, uncertain, optedOut);
+            db.AddRange(confirmed, other, waitingStory, publishedStory, uncertain, optedOut, waitingReel);
             await db.SaveChangesAsync();
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < 5; i++)
                 Require(await worker.ProcessNextAsync(default), "isolated cleanup operation selected");
 
             await db.Entry(confirmed).ReloadAsync();
             await db.Entry(waitingStory).ReloadAsync();
+            await db.Entry(waitingReel).ReloadAsync();
             await db.Entry(publishedStory).ReloadAsync();
             await db.Entry(uncertain).ReloadAsync();
             Require(confirmed.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deferred
                 && File.Exists(storage.GetAbsolutePath("shared.mp4")), "shared file deferred without deletion");
+            Require(waitingReel.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deferred
+                && waitingReel.LocalCopyCleanupCheckAt is null
+                && File.Exists(storage.GetAbsolutePath("reel-pending.mp4")), "a scheduled Reel never cleans up before publication");
             Require(waitingStory.LocalCopyCleanupStatus == NativeReelCopyCleanup.Retained
                 && File.Exists(storage.GetAbsolutePath("story-pending.mp4")), "no deletion before Story confirms");
             Require(publishedStory.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deleted
@@ -94,8 +100,19 @@ internal static class NativeLocalCopyHarness
             Require(confirmed.FacebookVideoId == "source-video" && confirmed.Caption == "Fixture caption"
                 && confirmed.FacebookPostUrlId.HasValue && confirmed.ScheduledFor.HasValue,
                 "caption, timestamp, Facebook video ID, and history retained");
-            Require(source.S3Key is null && source.S3UploadStatus == FacebookPostS3UploadStatus.NotUploaded,
-                "source record retained and no longer advertises a local download");
+            Require(confirmed.S3Key is null && confirmed.LocalCopyCleanupFingerprint is null
+                && source.S3Key is null && source.S3UploadStatus == FacebookPostS3UploadStatus.NotUploaded,
+                "job and source records remain without stale local media references");
+            waitingReel.Status = FacebookReelUploadJobStatus.Published;
+            waitingReel.LocalCopyCleanupStatus = NativeReelCopyCleanup.Pending;
+            waitingReel.LocalCopyCleanupCheckAt = DateTime.UtcNow.AddSeconds(-1);
+            await db.SaveChangesAsync();
+            Require(await worker.ProcessNextAsync(default), "published Reel cleanup selected");
+            await db.Entry(waitingReel).ReloadAsync();
+            Require(waitingReel.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deleted
+                && !File.Exists(storage.GetAbsolutePath("reel-pending.mp4")),
+                "confirmed publication permits opted-in VPS cleanup");
+
             Console.WriteLine("Native cleanup fixture: changed, unsafe, opted-out, shared, Story-pending, ambiguous and confirmed cases passed.");
 
             FacebookReelUploadJob New(string key)
@@ -105,7 +122,7 @@ internal static class NativeLocalCopyHarness
                 {
                     UserId = owner, PageId = page, VideoSourceUrl = "https://example.invalid/" + key,
                     S3Key = key, Caption = "Fixture caption", FacebookVideoId = "source-video",
-                    Status = FacebookReelUploadJobStatus.FacebookManaged,
+                    Status = FacebookReelUploadJobStatus.Published,
                     FacebookScheduleStatus = FacebookNativeSchedule.Scheduled, ScheduledFor = DateTime.UtcNow.AddDays(5),
                     AutoDeleteLocalCopy = true, LocalCopyCleanupStatus = NativeReelCopyCleanup.Pending,
                     LocalCopyCleanupCheckAt = DateTime.UtcNow.AddMinutes(-1),

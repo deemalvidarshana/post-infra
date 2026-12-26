@@ -46,8 +46,21 @@ public sealed class NativeReelLocalCopyCleanupWorker(
         if (job is not { AutoDeleteLocalCopy: true, LocalCopyCleanupCheckAt: { } checkAt } || checkAt > now)
             return true;
 
+        // Previously scheduled cleanup entries must not unlink an unpublished Reel.
+        if (job.Status == FacebookReelUploadJobStatus.FacebookManaged
+            && job.FacebookScheduleStatus == FacebookNativeSchedule.Scheduled
+            && job.LocalCopyCleanupStatus is NativeReelCopyCleanup.Pending or NativeReelCopyCleanup.Deferred)
+        {
+            job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
+            job.LocalCopyCleanupMessage = "Waiting for Facebook publication.";
+            job.LocalCopyCleanupCheckAt = null;
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+
         if (job.FacebookScheduleStatus != FacebookNativeSchedule.Scheduled
-            || job.Status is not (FacebookReelUploadJobStatus.FacebookManaged or FacebookReelUploadJobStatus.Published)
+            || job.Status != FacebookReelUploadJobStatus.Published
             || job.FacebookVideoId is null
             || job.LocalCopyCleanupStatus is not (NativeReelCopyCleanup.Pending or NativeReelCopyCleanup.Deferred)
             || (job.PublishAsStory && (job.StoryPublishedAt is null || job.StoryErrorMessage is not null)))
@@ -103,6 +116,8 @@ public sealed class NativeReelLocalCopyCleanupWorker(
             job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deleted;
             job.LocalCopyCleanupMessage = "VPS copy deleted. Reel history and Facebook IDs are kept.";
             job.LocalCopyCleanupCheckAt = null;
+            job.S3Key = null;
+            job.LocalCopyCleanupFingerprint = null;
             foreach (var source in sources.Where(source => source.S3Key is not null
                 && StringComparer.Ordinal.Equals(NativeReelLocalCopy.ComparableKey(source.S3Key), key)))
             {
