@@ -1,5 +1,7 @@
 """Exercise the isolated Next/API schedule contract without sending any real posts."""
 import json
+import os
+from pathlib import Path
 import subprocess
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -57,3 +59,20 @@ assert status == 202 and result["queuedCount"] == 0, (status, result)
 assert call(base + "/TikTok") == (200, {"schedule": A})
 assert sql('SELECT count(*) FROM "FacebookReelUploadJobs"') == "0"
 print("Real database: first import, no stale overwrite, page/owner/source isolation, token validation, and no-op batch preservation passed.")
+
+
+# The future fixture never reaches the worker's publishing window.
+(Path(os.environ["LocalStorage__RootPath"]) / "schedule-fixture.mp4").write_bytes(b"fixture")
+sql("""
+INSERT INTO "FacebookPostUrls"
+    ("UserId", "PageId", "Platform", "PermalinkUrl", "VideoUrl", "S3UploadStatus", "S3Key", "ScrapedAt")
+VALUES ('schedule-test-user', 'page-a', 'TikTok', 'https://example.invalid/schedule-fixture',
+        'https://example.invalid/schedule-fixture.mp4', 'Downloaded', 'schedule-fixture.mp4', now());
+""")
+status, result = call("/batch", "POST", batch)
+assert status == 202 and result["queuedCount"] == 1, (status, result)
+assert result["jobs"][0]["scheduledFor"].startswith("2090-01-02T03:45"), result
+assert call(base + "/TikTok") == (200, {"schedule": B})
+assert call(base + "/RedNote") == (200, {"schedule": None})
+assert sql('SELECT count(*) FROM "FacebookReelUploadJobs"') == "1"
+print("Accepted batch persisted the exact count, start time, time zone, and slots.")
