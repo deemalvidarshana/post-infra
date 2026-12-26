@@ -152,7 +152,7 @@ namespace Smapi.API.Services
                         && string.Equals(authorId, page.PageId, StringComparison.OrdinalIgnoreCase))
                     {
                         eventStatus = FacebookCommentEventStatus.Skipped;
-                        skipReason = "Ignored the page's own comment to avoid reply loops.";
+                        skipReason = FacebookCommentEvent.OwnPageCommentSkipReason;
                     }
                     else if (ContainsKeyword(commentText, setting.IgnoreKeywords))
                     {

@@ -208,6 +208,7 @@ namespace Smapi.API.Controllers
             [FromQuery] string? status,
             [FromQuery] int take = 100,
             [FromQuery] int? skip = null,
+            [FromQuery] bool hidePageReplies = false,
             CancellationToken cancellationToken = default)
         {
             take = Math.Clamp(take, 1, 200);
@@ -229,6 +230,11 @@ namespace Smapi.API.Controllers
             if (!string.IsNullOrWhiteSpace(status))
             {
                 query = query.Where(item => item.Status == status);
+            }
+
+            if (hidePageReplies)
+            {
+                query = query.Where(item => item.SkipReason != FacebookCommentEvent.OwnPageCommentSkipReason);
             }
 
             if (skip.HasValue)

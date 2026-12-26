@@ -93,3 +93,17 @@ for skip in (0, 5, 10):
 assert [len(page) for page in pages] == [5, 5, 2], pages
 assert sum(pages, []) == [f"fixture-{n}" for n in range(12, 0, -1)], pages
 print("Comment inbox fetched 5, 5, and 2 records from the selected page only.")
+
+# The Page's own echo is still in the unfiltered audit history, but not in the operator inbox.
+sql("""
+INSERT INTO "FacebookCommentEvents" ("UserId", "PageId", "CommentId", "Verb", "Status", "Attempts", "ReceivedAt", "UpdatedAt", "SkipReason")
+VALUES ('schedule-test-user', 'page-a', 'page-own-reply', 'add', 'Skipped', 0, now(), now(),
+        'Ignored the page''s own comment to avoid reply loops.');
+""")
+with urlopen(comments + "&skip=0", timeout=10) as response:
+    assert response.headers["X-Total-Count"] == "13"
+    assert json.load(response)[0]["commentId"] == "page-own-reply"
+with urlopen(comments + "&skip=0&hidePageReplies=true", timeout=10) as response:
+    assert response.headers["X-Total-Count"] == "12"
+    assert [row["commentId"] for row in json.load(response)] == pages[0]
+print("Own-Page replies are excluded before inbox count and pagination; other skipped events remain.")

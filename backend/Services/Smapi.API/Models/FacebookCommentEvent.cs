@@ -14,6 +14,8 @@ namespace Smapi.API.Models
 
     public class FacebookCommentEvent
     {
+        public const string OwnPageCommentSkipReason = "Ignored the page's own comment to avoid reply loops.";
+
         public int Id { get; set; }
 
         [Required]
