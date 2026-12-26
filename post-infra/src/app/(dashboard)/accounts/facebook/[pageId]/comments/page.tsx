@@ -218,6 +218,7 @@ function AutoRepliesWorkspace({ page }: { page: PageOption }) {
           userId: effectiveUserId,
           pageId: routePageId,
           take: String(COMMENTS_PER_PAGE),
+          hidePageReplies: "true",
           skip: String((pageNumber - 1) * COMMENTS_PER_PAGE),
         });
         const response = await fetch("/api/smapi/FacebookWebhooks/events?" + query, { signal: request.signal, cache: "no-store" });
@@ -415,10 +416,15 @@ function AutoRepliesWorkspace({ page }: { page: PageOption }) {
 
                 <p className="sm-ar-comment">{commentEvent.commentText ? <>“{commentEvent.commentText}”</> : "–"}</p>
 
-                {commentEvent.generatedReply && (
-                  <div className="sm-ar-reply">
-                    <p>{commentEvent.status === "Replied" ? "Published reply" : "Drafted reply"}</p>
-                    <div>{commentEvent.generatedReply}</div>
+                {commentEvent.generatedReply?.trim() && (
+                  <div className="sm-ar-reply" data-published={commentEvent.status === "Replied"}>
+                    <p className="sm-ar-reply-label">
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        {commentEvent.status === "Replied" ? "check_circle" : "edit_note"}
+                      </span>
+                      {commentEvent.status === "Replied" ? "Published reply" : "Drafted reply"}
+                    </p>
+                    <p className="sm-ar-reply-text">{commentEvent.generatedReply}</p>
                   </div>
                 )}
 
@@ -426,11 +432,13 @@ function AutoRepliesWorkspace({ page }: { page: PageOption }) {
                   <p className="sm-ar-note">{commentEvent.skipReason || commentEvent.errorMessage}</p>
                 )}
 
-                {commentEvent.status !== "Replied" && (
+                {(commentEvent.status === "PendingApproval" || commentEvent.status === "Failed") && (
                   <div className="sm-ar-event-actions">
-                    <button type="button" className="sm-ar-button" onClick={() => runEventAction(commentEvent.id, "retry")}>Retry</button>
                     <button type="button" className="sm-ar-button" onClick={() => runEventAction(commentEvent.id, "skip")}>Ignore</button>
-                    {(commentEvent.status === "PendingApproval" || commentEvent.generatedReply) && (
+                    {commentEvent.status === "Failed" && (
+                      <button type="button" className="sm-ar-button" onClick={() => runEventAction(commentEvent.id, "retry")}>Retry</button>
+                    )}
+                    {(commentEvent.status === "PendingApproval" || commentEvent.generatedReply?.trim()) && (
                       <button type="button" className="sm-ar-button sm-ar-primary" onClick={() => approveEvent(commentEvent)}>Approve &amp; Reply</button>
                     )}
                   </div>
