@@ -24,7 +24,7 @@ export const Sidebar = () => {
   };
 
   return (
-    <nav className="glass-nav z-50 flex w-full flex-col pt-3 font-sans text-[13px] antialiased md:fixed md:inset-y-0 md:left-0 md:w-60 md:pt-6">
+    <nav aria-label="Primary navigation" className="sm-editorial-rail glass-nav z-50 flex w-full flex-col pt-3 font-sans text-[13px] antialiased md:fixed md:inset-y-0 md:left-0 md:w-60 md:pt-6">
       <div className="mb-3 px-4 md:mb-7 md:px-5">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/15 text-blue-200">
@@ -32,19 +32,20 @@ export const Sidebar = () => {
           </div>
           <div>
             <h1 className="text-base font-semibold leading-tight tracking-tight text-white">Post-Infra</h1>
-            <p className="mt-0.5 text-[10px] uppercase tracking-wider text-slate-400">Enterprise Tier</p>
+            <p className="mt-0.5 text-[10px] uppercase tracking-wider text-slate-400">Social Operations</p>
           </div>
         </div>
       </div>
 
       <div className="flex gap-1 overflow-x-auto px-3 pb-2 md:mt-2 md:flex-col md:overflow-x-visible md:px-3">
         {navItems.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive = pathname === item.href || (item.href === '/accounts/facebook' && pathname.startsWith('/accounts/facebook/'));
           
           return (
             <Link 
               key={item.name} 
-              href={item.href} 
+              href={item.href}
+              aria-current={isActive ? 'page' : undefined}
               className={`flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 py-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-400 ${
                 isActive 
                 ? "bg-blue-500/15 font-semibold text-blue-100"
@@ -53,6 +54,7 @@ export const Sidebar = () => {
             >
               <span className="material-symbols-outlined">{item.icon}</span>
               {item.name}
+              {(item.name === "Instagram" || item.name === "TikTok") && <span className="sm-nav-soon">Soon</span>}
             </Link>
           );
         })}

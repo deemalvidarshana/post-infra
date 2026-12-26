@@ -1,4 +1,5 @@
 import React from 'react';
+import './editorial.css';
 import { Sidebar } from '@/components/layout/Sidebar';
 
 export default function DashboardLayout({
@@ -7,7 +8,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="sm-workspace flex min-h-screen flex-col bg-background md:flex-row">
+    <div className="sm-workspace sm-editorial flex min-h-screen flex-col bg-background md:flex-row">
       <Sidebar />
       <main className="min-w-0 flex-grow flex-col md:ml-60 md:flex">
         {/* TopNavBar */}
