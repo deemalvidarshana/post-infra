@@ -44,6 +44,9 @@ interface UploadJob {
   facebookPostId?: string;
   facebookScheduleStatus?: "pending" | "scheduled" | "needs_review" | null;
   facebookScheduleMessage?: string | null;
+  autoDeleteLocalCopy?: boolean;
+  localCopyCleanupStatus?: "pending" | "deferred" | "deleted" | "retained" | null;
+  localCopyCleanupMessage?: string | null;
   publishAsStory?: boolean;
   facebookStoryId?: string;
   storyPublishedAt?: string;
@@ -63,6 +66,13 @@ const JOB_POLL_INTERVAL_MS = 30000;
 const FACEBOOK_SCHEDULE_BATCH_LIMIT = 100;
 const FACEBOOK_MIN_LEAD_MS = 10 * 60 * 1000;
 const FACEBOOK_MAX_LEAD_MS = 29 * 24 * 60 * 60 * 1000;
+
+const localCopyCleanupLabels = {
+  pending: "VPS cleanup pending",
+  deferred: "VPS copy still needed",
+  deleted: "VPS copy removed",
+  retained: "VPS copy retained",
+} as const;
 
 interface FacebookScheduleConfirmation {
   scope: string;
@@ -426,6 +436,7 @@ export default function QueuePage() {
     const fields = new FormData(event.currentTarget);
     const operatorEmail = String(fields.get("operatorEmail") ?? "").trim();
     let operatorPassword = String(fields.get("operatorPassword") ?? "");
+    const autoDeleteLocalCopy = fields.get("autoDeleteLocalCopy") === "on";
     fields.delete("operatorPassword");
     closeFacebookConfirmation();
     if (!operatorEmail || !operatorPassword) {
@@ -448,7 +459,7 @@ export default function QueuePage() {
           cache: "no-store",
           redirect: "error",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + schedulePageToken },
-          body: JSON.stringify({ userId: scheduleOwner, pageId: routePageId, jobIds: batch.map((job) => job.id), operatorEmail, operatorPassword }),
+          body: JSON.stringify({ userId: scheduleOwner, pageId: routePageId, jobIds: batch.map((job) => job.id), operatorEmail, operatorPassword, autoDeleteLocalCopy }),
         });
         const data = await response.json().catch(() => null) as { results?: unknown; message?: string } | null;
         if (!response.ok || !Array.isArray(data?.results)) {
@@ -1063,6 +1074,14 @@ export default function QueuePage() {
             <input id="sm-ql-operator-email" name="operatorEmail" type="email" autoComplete="username" maxLength={254} required />
             <label htmlFor="sm-ql-operator-password">Post-Infra account password</label>
             <input id="sm-ql-operator-password" name="operatorPassword" type="password" autoComplete="current-password" maxLength={1024} required />
+            <label className="sm-q-check mt-2" htmlFor="sm-ql-auto-delete-copy">
+              <input id="sm-ql-auto-delete-copy" name="autoDeleteLocalCopy" type="checkbox" className="sm-ql-check !w-4 !p-0 shrink-0"
+                aria-describedby="sm-ql-auto-delete-help" />
+              <span>Remove the VPS video copy after Facebook confirms scheduling</span>
+            </label>
+            <p id="sm-ql-auto-delete-help" className="text-xs text-[var(--sm-muted)]">
+              If a Story or another job still needs the file, we keep it until it&apos;s safe to remove. Queue records are kept.
+            </p>
             <div className="sm-ql-send-form-actions">
               <button type="button" className="sm-q-button" onClick={closeFacebookConfirmation}>Cancel</button>
               <button type="submit" className="sm-q-button sm-q-primary">Confirm send</button>
@@ -1089,6 +1108,11 @@ export default function QueuePage() {
               </div>
               <div role="cell" data-label="Status">
                 <span className="sm-ql-badge" data-status={queueStatusGroup(job)} title={job.facebookScheduleMessage ?? undefined}>{facebookScheduleLabel(job)}</span>
+                {job.autoDeleteLocalCopy && job.localCopyCleanupStatus && (
+                  <span className="mt-1 block text-[11px] text-[var(--sm-muted)]" title={job.localCopyCleanupMessage ?? undefined}>
+                    {localCopyCleanupLabels[job.localCopyCleanupStatus]}
+                  </span>
+                )}
               </div>
               <div role="cell" data-label="Time" className="sm-ql-date">
                 {job.status === "Published" ? (

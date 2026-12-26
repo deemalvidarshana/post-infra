@@ -105,3 +105,22 @@
 .sm-ql-send-form label {font-size:13px;font-weight:700;}
 .sm-ql-send-form input {width:100%;min-width:0;padding:7px 9px;margin-bottom:4px;border:1px solid var(--sm-line);border-radius:4px;background:var(--sm-paper);color:var(--sm-ink);}
 .sm-ql-send-form-actions {display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-top:5px;}
+
+/* Keep each job's existing controls in a touch-sized card on phones. */
+@media(max-width:767px) {
+  .sm-ql-toolbar {align-items:stretch;}
+  .sm-ql-filters button {min-height:40px;}
+  .sm-ql-toolbar-actions {width:100%;gap:8px;}
+  .sm-ql-bulk,.sm-q-button.sm-ql-send-bulk {min-height:40px;padding:5px 8px;}
+  .sm-ql-table {display:grid;gap:10px;border:0;border-radius:0;background:transparent;overflow:visible;}
+  .sm-ql-data {grid-template-columns:minmax(0,1fr) minmax(82px,.55fr);grid-template-areas:"video status" "time story" "caption caption" "actions actions";align-items:start;gap:9px 12px;border:1px solid var(--sm-line);border-radius:6px;background:var(--sm-paper);padding:12px;}
+  .sm-ql-data>[data-label="Video"] {grid-area:video;align-self:center;}
+  .sm-ql-data>[data-label="Status"] {grid-area:status;justify-self:end;align-self:center;text-align:right;}
+  .sm-ql-data>[data-label="Time"] {grid-area:time;}
+  .sm-ql-data>[data-label="Story"] {grid-area:story;justify-self:end;text-align:right;}
+  .sm-ql-data>[data-label="Caption"] {grid-area:caption;border-top:1px solid var(--sm-line);padding-top:8px;}
+  .sm-ql-data>[data-label="Actions"] {grid-area:actions;border-top:1px solid var(--sm-line);padding-top:8px;gap:7px;}
+  .sm-ql-data>:is([data-label="Video"],[data-label="Status"],[data-label="Time"])::before {display:none;}
+  .sm-ql-data .sm-ql-actions .sm-ql-icon-button {width:44px;height:44px;}
+  .sm-ql-empty {border:1px solid var(--sm-line);border-radius:6px;background:var(--sm-paper);}
+}
