@@ -76,3 +76,20 @@ assert call(base + "/TikTok") == (200, {"schedule": B})
 assert call(base + "/RedNote") == (200, {"schedule": None})
 assert sql('SELECT count(*) FROM "FacebookReelUploadJobs"') == "1"
 print("Accepted batch persisted the exact count, start time, time zone, and slots.")
+
+sql("""
+INSERT INTO "FacebookCommentEvents" ("UserId", "PageId", "CommentId", "Verb", "Status", "Attempts", "ReceivedAt", "UpdatedAt")
+SELECT 'schedule-test-user', 'page-a', 'fixture-' || i, 'add', 'Skipped', 0, now(), now()
+FROM generate_series(1,12) AS i ORDER BY i;
+INSERT INTO "FacebookCommentEvents" ("UserId", "PageId", "CommentId", "Verb", "Status", "Attempts", "ReceivedAt", "UpdatedAt")
+VALUES ('schedule-test-user', 'page-b', 'other-page-fixture', 'add', 'Skipped', 0, now(), now());
+""")
+comments = "http://127.0.0.1:5079/api/FacebookWebhooks/events?userId=schedule-test-user&pageId=page-a&take=5"
+pages = []
+for skip in (0, 5, 10):
+    with urlopen(comments + f"&skip={skip}", timeout=10) as response:
+        assert response.headers["X-Total-Count"] == "12"
+        pages.append([row["commentId"] for row in json.load(response)])
+assert [len(page) for page in pages] == [5, 5, 2], pages
+assert sum(pages, []) == [f"fixture-{n}" for n in range(12, 0, -1)], pages
+print("Comment inbox fetched 5, 5, and 2 records from the selected page only.")
