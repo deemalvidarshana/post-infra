@@ -164,8 +164,8 @@ export default function Dashboard() {
             </dl>
           </section>
 
-          <details className="sm-vps-extra">
-            <summary>More server details</summary>
+          <section className="sm-vps-extra" aria-labelledby="vps-details-title">
+            <h2 id="vps-details-title">More server details</h2>
             <dl className="sm-vps-extra-grid">
               <Signal label="RAM available" value={formatBytes(metrics.memory.availableBytes)} />
               <Signal label="Network received" value={networkRate ? formatBytes(networkRate.received) + "/s" : "—"} detail={formatBytes(metrics.network.receivedBytes) + " total"} />
@@ -177,7 +177,7 @@ export default function Dashboard() {
               <Signal label="Last updated" value={formatDateTime(metrics.capturedAtUtc)} detail={"Refreshes every " + POLL_INTERVAL_MS / 1000 + "s"} />
             </dl>
             {!networkRate && <p className="sm-vps-note">Traffic rates need two consecutive samples.</p>}
-          </details>
+          </section>
         </>
       )}
     </div>

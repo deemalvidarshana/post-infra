@@ -37,7 +37,7 @@
 .sm-vps-signal dd {color:var(--sm-ink);font:700 1rem/1.4 ui-monospace,monospace;margin-top:3px;overflow-wrap:anywhere;}
 .sm-vps-signal small,.sm-vps-note {display:block;font:400 .72rem/1.5 system-ui,sans-serif;color:var(--sm-muted);}
 .sm-vps-extra {border-top:1px solid var(--sm-line);color:var(--sm-muted);padding-top:12px;}
-.sm-vps-extra summary {font-size:.78rem;cursor:pointer;}
+.sm-vps-extra h2 {font-size:1rem;font-weight:700;color:var(--sm-ink);}
 .sm-vps-extra-grid,.sm-vps-note {margin-top:13px;}
 @media(min-width:1080px) {.sm-vps-trend-grid {grid-template-columns:minmax(0,2.07fr) minmax(245px,1fr);}}
 @media(max-width:450px) {.sm-editorial-vps {gap:17px;}.sm-vps-trend-grid {gap:17px;}.sm-vps-chart-times span:nth-child(2):not(:last-child),.sm-vps-chart-times span:nth-child(4):not(:last-child) {display:none;}}
