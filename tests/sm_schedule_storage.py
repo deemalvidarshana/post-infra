@@ -187,7 +187,11 @@ class FixtureIdentity(BaseHTTPRequestHandler):
         assert self.path == "/api/Auth/login"
         assert self.headers.get("Authorization") is None
         assert self.headers.get("Cookie") is None
-        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        try:
+            payload = json.loads(self.read_json_body())
+        except (ValueError, EOFError, OSError):
+            self.reply(400, {"success": False})
+            return
         identity_calls.append(payload["email"])
         if payload["password"] != "fixture-password":
             self.reply(401, {"success": False})
@@ -196,6 +200,38 @@ class FixtureIdentity(BaseHTTPRequestHandler):
                   else "native-fixture-unlisted")
         claim = base64.urlsafe_b64encode(json.dumps({"nameid": nameid}).encode()).decode().rstrip("=")
         self.reply(200, {"success": True, "token": "fixture." + claim + ".fixture"})
+
+    def read_json_body(self):
+        maximum = 16_384
+        self.connection.settimeout(3)
+        encoding = self.headers.get("Transfer-Encoding", "").lower().strip()
+        if not encoding:
+            length = int(self.headers.get("Content-Length", ""))
+            if not 0 <= length <= maximum:
+                raise ValueError("Fixture body exceeds limit")
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise EOFError("Truncated fixture request")
+            return body
+        if encoding != "chunked" or self.headers.get("Content-Length") is not None:
+            raise ValueError("Unexpected fixture request framing")
+        body = bytearray()
+        while True:
+            line = self.rfile.readline(256)
+            if not line.endswith(b"\r\n"):
+                raise ValueError("Malformed fixture chunk")
+            size = int(line[:-2].split(b";", 1)[0], 16)
+            if not 0 <= size <= maximum - len(body):
+                raise ValueError("Fixture body exceeds limit")
+            if not size:
+                # JsonContent sends an empty trailer section; no other trailers are needed.
+                if self.rfile.readline(256) != b"\r\n":
+                    raise ValueError("Unexpected fixture trailer")
+                return bytes(body)
+            piece = self.rfile.read(size)
+            if len(piece) != size or self.rfile.read(2) != b"\r\n":
+                raise EOFError("Truncated fixture chunk")
+            body.extend(piece)
 
     def reply(self, code, response):
         self.send_response(code)
