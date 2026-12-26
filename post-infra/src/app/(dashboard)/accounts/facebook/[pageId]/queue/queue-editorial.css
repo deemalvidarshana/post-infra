@@ -75,10 +75,11 @@
  .sm-ql-source {text-align:left;}
 }
 @media(max-width:550px) {.sm-ql-data {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.sm-ql-filters button {padding:5px 6px;}.sm-ql-caption {grid-column:1/-1;}}
-.sm-q-setup .sm-q-token {resize:none;white-space:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-text-security:disc;}
+.sm-q-setup .sm-q-token {resize:none;white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-text-security:disc;}
 .sm-ql-check {width:16px;height:16px;accent-color:var(--sm-accent);cursor:pointer;margin:0;vertical-align:middle;}
 .sm-ql-check:disabled {cursor:default;}
 .sm-ql-story-note {display:block;margin-top:4px;font-size:11px;color:var(--sm-accent);}
 .sm-ql-story-error {color:#785014;}
 .sm-ql-actions .sm-ql-icon-button {width:29px;height:29px;padding:0;}
 .sm-ql-actions .sm-ql-icon-button:hover:not(:disabled) {background:#f7e5e1;}
+.sm-q-token::-webkit-scrollbar {display:none;}
