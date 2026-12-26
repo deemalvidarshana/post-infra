@@ -1,5 +1,6 @@
 "use client";
 
+import './rednote-editorial.css';
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -450,7 +451,7 @@ export default function RedNoteDownloaderPage() {
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
+    <div className="sm-editorial-rednote space-y-8 animate-in fade-in duration-700">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Link href="/accounts/facebook" className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-white transition-colors mb-4">
@@ -482,7 +483,7 @@ export default function RedNoteDownloaderPage() {
         </div>
       </header>
 
-      <section className="glass-panel rounded-xl border border-white/5 p-6">
+      <section className="sm-acquisition-form glass-panel rounded-xl border border-white/5 p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">Bulk Download</h2>
@@ -581,7 +582,7 @@ export default function RedNoteDownloaderPage() {
         </form>
       </section>
 
-      <section className="glass-panel rounded-xl border border-white/5 p-6">
+      <section className="sm-acquisition-queue glass-panel rounded-xl border border-white/5 p-6">
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-xl font-bold text-white">Download Queue</h2>
