@@ -45,6 +45,9 @@
 .sm-ar-status[data-status="Replied"] {background:#dcefe5;color:#07513c;}
 .sm-ar-status[data-status="Failed"] {background:#f7e0dc;color:#792323;}
 .sm-ar-comment {white-space:pre-wrap;}
+.sm-ar-comment-content {display:grid;justify-items:start;gap:6px;min-width:0;}
+.sm-ar-media-marker {display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border:1px solid var(--sm-line);border-radius:4px;background:var(--ar-soft);color:var(--sm-ink);font-size:12px;font-weight:700;line-height:16px;}
+.sm-ar-media-marker .material-symbols-outlined {font-size:15px;line-height:16px;}
 .sm-ar-reply {display:grid;gap:4px;min-width:0;padding:9px 12px;border:1px solid var(--sm-line);border-inline-start:3px solid #a9874e;border-radius:4px;background:var(--ar-soft);color:var(--sm-ink);}
 .sm-ar-reply[data-published="true"] {border-inline-start-color:var(--sm-accent);background:#edf5ef;}
 .sm-ar-reply-label {display:flex;align-items:center;gap:5px;color:var(--ar-muted);font-size:11px;font-weight:700;line-height:16px;letter-spacing:.05em;text-transform:uppercase;}

@@ -28,6 +28,7 @@ interface CommentEvent {
   commentId: string;
   parentCommentId?: string;
   commentText?: string;
+  mediaKind?: "sticker" | "attachment";
   commentAuthorName?: string;
   verb: string;
   status: string;
@@ -414,7 +415,19 @@ function AutoRepliesWorkspace({ page }: { page: PageOption }) {
                   </span>
                 </div>
 
-                <p className="sm-ar-comment">{commentEvent.commentText ? <>“{commentEvent.commentText}”</> : "–"}</p>
+                <div className="sm-ar-comment-content">
+                  {commentEvent.commentText?.trim() && (
+                    <p className="sm-ar-comment">“{commentEvent.commentText}”</p>
+                  )}
+                  {commentEvent.mediaKind === "sticker" || commentEvent.mediaKind === "attachment" ? (
+                    <span className="sm-ar-media-marker">
+                      <span className="material-symbols-outlined" aria-hidden="true">
+                        {commentEvent.mediaKind === "sticker" ? "sentiment_satisfied" : "attach_file"}
+                      </span>
+                      {commentEvent.mediaKind === "sticker" ? "Sticker" : "Attachment"}
+                    </span>
+                  ) : !commentEvent.commentText?.trim() && <p className="sm-ar-comment">—</p>}
+                </div>
 
                 {commentEvent.generatedReply?.trim() && (
                   <div className="sm-ar-reply" data-published={commentEvent.status === "Replied"}>
