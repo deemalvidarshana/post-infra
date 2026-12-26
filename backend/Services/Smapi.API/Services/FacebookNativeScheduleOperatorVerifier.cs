@@ -101,4 +101,3 @@ public sealed class FacebookNativeScheduleOperatorVerifier(
             ? id : null;
     }
 }
-

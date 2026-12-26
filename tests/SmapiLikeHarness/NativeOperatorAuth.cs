@@ -75,4 +75,3 @@ internal static class NativeOperatorAuth
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }
-
