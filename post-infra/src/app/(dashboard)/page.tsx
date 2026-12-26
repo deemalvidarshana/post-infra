@@ -1,5 +1,6 @@
 "use client";
 
+import './vps-editorial.css';
 import React, { useEffect, useMemo, useState } from "react";
 
 interface SystemMetrics {
@@ -117,7 +118,7 @@ export default function Dashboard() {
   }, [metrics]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="sm-editorial-vps flex flex-col gap-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="sm-eyebrow">Workspace / Overview</p><h2 className="sm-facebook-title mb-2 font-semibold">VPS Performance</h2>
@@ -145,6 +146,22 @@ export default function Dashboard() {
         </div>
       ) : metrics ? (
         <>
+          <div className="sm-vps-trend-grid">
+            <section className="sm-vps-chart glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
+              <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h3 className="text-xl font-bold text-white">Resource Trend</h3>
+                  <p className="mt-1 text-xs uppercase tracking-widest text-neutral-500">Last {samples.length} samples</p>
+                </div>
+                <div className="flex flex-wrap gap-2 text-[10px] uppercase tracking-widest text-neutral-400">
+                  <Legend color="bg-blue-400" label="CPU" />
+                  <Legend color="bg-emerald-400" label="RAM" />
+                  <Legend color="bg-amber-300" label="Swap" />
+                  <Legend color="bg-purple-300" label="Disk" />
+                </div>
+              </div>
+              <TrendChart samples={samples} />
+            </section>
           <div className="sm-vps-metrics">
             <MetricCard
               title="CPU Usage"
@@ -180,22 +197,8 @@ export default function Dashboard() {
             />
           </div>
 
+          </div>
           <div className="sm-vps-layout">
-            <section className="sm-vps-chart glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
-              <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h3 className="text-xl font-bold text-white">Resource Trend</h3>
-                  <p className="mt-1 text-xs uppercase tracking-widest text-neutral-500">Last {samples.length} samples</p>
-                </div>
-                <div className="flex flex-wrap gap-2 text-[10px] uppercase tracking-widest text-neutral-400">
-                  <Legend color="bg-blue-400" label="CPU" />
-                  <Legend color="bg-emerald-400" label="RAM" />
-                  <Legend color="bg-amber-300" label="Swap" />
-                  <Legend color="bg-purple-300" label="Disk" />
-                </div>
-              </div>
-              <TrendChart samples={samples} />
-            </section>
 
             <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
               <div className="mb-5 flex items-center justify-between">

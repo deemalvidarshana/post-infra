@@ -1,0 +1,5 @@
+.sm-vps-trend-grid {display:grid;gap:14px;align-items:start;min-width:0;}
+.sm-editorial-vps .sm-vps-metrics {gap:1px;padding:1px;background:var(--sm-line);border-radius:7px;overflow:hidden;}
+.sm-editorial-vps .sm-vps-metrics .glass-panel {border:0;border-radius:0;}
+.sm-editorial-vps .sm-vps-layout .glass-panel {border-radius:8px;}
+@media(min-width:1200px){.sm-vps-trend-grid {grid-template-columns:minmax(0,1.7fr) minmax(310px,1fr);}}
