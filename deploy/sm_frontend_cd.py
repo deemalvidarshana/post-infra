@@ -84,9 +84,18 @@ def preflight():
             and labels.get("com.docker.compose.service") == "frontend", "Not the running SM frontend")
     require(labels.get("com.docker.compose.project.working_dir") == str(CHECKOUT), "Compose path changed")
     config_files = labels.get("com.docker.compose.project.config_files", "").split(",")
-    expected = str(CHECKOUT / "docker-compose.yml")
-    # A previously managed deploy may add only our image override.
-    require(config_files in ([expected], [expected, str(STATE / "active.json")]), "Unexpected compose files")
+    approved = STATE / "compose-files.json"
+    require(approved.is_file(), "Missing approved Compose file list")
+    checks = json.loads(approved.read_text())
+    require(isinstance(checks, dict) and 1 <= len(checks) <= 5, "Invalid Compose file list")
+    expected = list(checks)
+    require(expected[0] == str(CHECKOUT / "docker-compose.yml"), "Unexpected primary Compose file")
+    require(config_files in (expected, expected + [str(STATE / "active.json")]), "Unexpected compose files")
+    for path, digest in checks.items():
+        file = Path(path)
+        require(file.is_file() and file.resolve().parent == CHECKOUT and file.suffix in {".yml", ".yaml"}
+                and isinstance(digest, str) and DIGEST.fullmatch(digest), "Invalid Compose file")
+        require(hashlib.sha256(file.read_bytes()).hexdigest() == digest, "Live Compose configuration changed")
     allowed_hash = STATE / "approved-settings.sha256"
     diff = git("diff", "--ignore-space-at-eol", "--name-only", "HEAD", "--", "post-infra").splitlines()
     if diff:
@@ -95,7 +104,7 @@ def preflight():
         require(observed == allowed_hash.read_text().strip(), "Live Settings changed since compatibility review")
     require(not git("ls-files", "--others", "--exclude-standard", "--", "post-infra"),
             "Unexpected untracked frontend files")
-    cfg = json.loads(compose([expected], "config", "--format", "json"))
+    cfg = json.loads(compose(expected, "config", "--format", "json"))
     frontend = cfg["services"]["frontend"]
     require(frontend.get("container_name") == CONTAINER, "Compose frontend identity changed")
     require(not frontend.get("ports") and not c["HostConfig"]["PortBindings"], "Frontend port mappings changed")
@@ -108,7 +117,7 @@ def preflight():
     require(shutil.disk_usage("/var/lib/docker").free >= 3 * 1024**3, "Insufficient Docker disk headroom")
     require(any(x["Name"] == "/sm-3x-ui" and x["State"]["Running"] for x in inspect("sm-3x-ui")),
             "VPN health precheck failed")
-    return c, Path(expected)
+    return c, expected
 
 
 def approved_run(api, sha):
@@ -219,7 +228,7 @@ def deploy(sha, source, old, base):
     baseline = others()
     save_override(active, tag)
     try:
-        compose([base, active], "up", "-d", "--no-deps", "--no-build", "--pull", "never",
+        compose(base + [active], "up", "-d", "--no-deps", "--no-build", "--pull", "never",
                 "--force-recreate", "frontend")
         fresh = healthy(new["Id"])
         require(container_contract(fresh) == old_contract, "Unexpected frontend runtime configuration change")
@@ -228,7 +237,7 @@ def deploy(sha, source, old, base):
                 "Runtime release marker mismatch")
     except Exception:
         save_override(active, rollback)
-        compose([base, active], "up", "-d", "--no-deps", "--no-build", "--pull", "never",
+        compose(base + [active], "up", "-d", "--no-deps", "--no-build", "--pull", "never",
                 "--force-recreate", "frontend")
         healthy(old["Image"])
         raise
