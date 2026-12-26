@@ -117,12 +117,15 @@ export default function Dashboard() {
     return "Healthy";
   }, [metrics]);
 
+  const networkRate = getNetworkRate(samples);
+
   return (
     <div className="sm-editorial-vps flex flex-col gap-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="sm-eyebrow">Workspace / Overview</p><h2 className="sm-facebook-title mb-2 font-semibold">VPS Performance</h2>
-          <p className="text-on-surface-variant">Live server health, RAM, swap, storage, CPU, and network usage.</p>
+          <p className="sm-eyebrow">Workspace / Overview</p>
+          <h1 className="sm-facebook-title mb-2 font-semibold">VPS Performance</h1>
+          <p className="text-sm text-neutral-500">Resource usage, server health, and network activity.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className={`rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-widest ${healthClass(healthLabel)}`}>
@@ -131,6 +134,7 @@ export default function Dashboard() {
           <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-neutral-300">
             Auto refresh {POLL_INTERVAL_MS / 1000}s
           </span>
+          {metrics && <span className="text-xs tabular-nums text-neutral-500">Updated {formatSampleTime(metrics.capturedAtUtc)}</span>}
         </div>
       </div>
 
@@ -146,26 +150,9 @@ export default function Dashboard() {
         </div>
       ) : metrics ? (
         <>
-          <div className="sm-vps-trend-grid">
-            <section className="sm-vps-chart glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
-              <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <h3 className="text-xl font-bold text-white">Resource Trend</h3>
-                  <p className="mt-1 text-xs uppercase tracking-widest text-neutral-500">Last {samples.length} samples</p>
-                </div>
-                <div className="flex flex-wrap gap-2 text-[10px] uppercase tracking-widest text-neutral-400">
-                  <Legend color="bg-blue-400" label="CPU" />
-                  <Legend color="bg-emerald-400" label="RAM" />
-                  <Legend color="bg-amber-300" label="Swap" />
-                  <Legend color="bg-purple-300" label="Disk" />
-                </div>
-              </div>
-              <TrendChart samples={samples} />
-            </section>
-          <div className="sm-vps-metrics">
+          <section className="sm-vps-metrics" aria-label="Current resource usage">
             <MetricCard
               title="CPU Usage"
-              icon="memory"
               value={`${formatPercent(metrics.cpu.usagePercent ?? 0)}`}
               detail={`${metrics.processorCount} vCPU • Load ${formatLoad(metrics.cpu.load1)}`}
               percent={metrics.cpu.usagePercent ?? 0}
@@ -173,7 +160,6 @@ export default function Dashboard() {
             />
             <MetricCard
               title="RAM Usage"
-              icon="developer_board"
               value={formatPercent(metrics.memory.usagePercent)}
               detail={`${formatBytes(metrics.memory.usedBytes)} / ${formatBytes(metrics.memory.totalBytes)}`}
               percent={metrics.memory.usagePercent}
@@ -181,69 +167,61 @@ export default function Dashboard() {
             />
             <MetricCard
               title="Swap Usage"
-              icon="swap_horiz"
               value={formatPercent(metrics.memory.swapUsagePercent)}
               detail={`${formatBytes(metrics.memory.swapUsedBytes)} / ${formatBytes(metrics.memory.swapTotalBytes)}`}
               percent={metrics.memory.swapUsagePercent}
               accent="amber"
             />
             <MetricCard
-              title="Storage /"
-              icon="storage"
+              title="Root storage"
               value={formatPercent(metrics.disk.usagePercent)}
               detail={`${formatBytes(metrics.disk.usedBytes)} / ${formatBytes(metrics.disk.totalBytes)}`}
               percent={metrics.disk.usagePercent}
               accent="purple"
             />
-          </div>
-
-          </div>
-          <div className="sm-vps-layout">
-
-            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
-              <div className="mb-5 flex items-center justify-between">
+          </section>
+          <div className="sm-vps-trend-grid">
+            <section className="sm-vps-chart glass-panel" aria-labelledby="vps-trend-title">
+              <header className="sm-vps-panel-heading">
                 <div>
-                  <h3 className="text-xl font-bold text-white">Server Snapshot</h3>
-                  <p className="mt-1 text-xs uppercase tracking-widest text-neutral-500">Current VPS status</p>
+                  <h2 id="vps-trend-title">Resource Trend</h2>
+                  <p>{samples.length === 1 ? "1 sample" : `${samples.length} samples`} · Sampled every {POLL_INTERVAL_MS / 1000}s</p>
                 </div>
-                <span className="material-symbols-outlined text-primary text-lg">monitor_heart</span>
-              </div>
-
-              <div className="space-y-3">
-                <InfoRow label="Hostname" value={metrics.hostname || "Unknown"} />
-                <InfoRow label="OS" value={metrics.operatingSystem || "Unknown"} />
-                <InfoRow label="Architecture" value={metrics.architecture || "Unknown"} />
-                <InfoRow label="Uptime" value={formatDuration(metrics.uptimeSeconds)} />
-                <InfoRow label="Processes" value={String(metrics.processCount)} />
-                <InfoRow label="Disk FS" value={metrics.disk.fileSystem || "Unknown"} />
-                <InfoRow label="Last Updated" value={formatDateTime(metrics.capturedAtUtc)} />
-              </div>
-            </section>
-            <div className="sm-vps-aux">
-            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
-              <h3 className="mb-4 text-sm font-bold uppercase tracking-widest text-neutral-400">Load Average</h3>
-              <div className="grid grid-cols-3 gap-3">
-                <MiniStat label="1m" value={formatLoad(metrics.cpu.load1)} />
-                <MiniStat label="5m" value={formatLoad(metrics.cpu.load5)} />
-                <MiniStat label="15m" value={formatLoad(metrics.cpu.load15)} />
-              </div>
+                <div className="sm-vps-legend">
+                  <Legend color="var(--vps-cpu)" label="CPU" />
+                  <Legend color="var(--vps-ram)" label="RAM" />
+                  <Legend color="var(--vps-swap)" label="Swap" />
+                  <Legend color="var(--vps-disk)" label="Disk" />
+                </div>
+              </header>
+              <TrendChart samples={samples} />
             </section>
 
-            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
-              <h3 className="mb-4 text-sm font-bold uppercase tracking-widest text-neutral-400">Storage Free</h3>
-              <div className="text-3xl font-bold text-white">{formatBytes(metrics.disk.freeBytes)}</div>
-              <p className="mt-2 text-xs text-neutral-500">Available from {formatBytes(metrics.disk.totalBytes)} root storage.</p>
-            </section>
-
-            <section className="glass-panel rounded-xl border border-white/5 p-4 sm:p-5">
-              <h3 className="mb-4 text-sm font-bold uppercase tracking-widest text-neutral-400">Network Total</h3>
-              <div className="grid grid-cols-2 gap-3">
-                <MiniStat label="Received" value={formatBytes(metrics.network.receivedBytes)} />
-                <MiniStat label="Sent" value={formatBytes(metrics.network.transmittedBytes)} />
-              </div>
+            <section className="sm-vps-signals glass-panel" aria-labelledby="vps-signals-title">
+              <header className="sm-vps-panel-heading"><div><h2 id="vps-signals-title">Server Signals</h2><p>Headroom, uptime, and traffic</p></div></header>
+              <dl className="sm-vps-signal-list">
+                <Signal label="Uptime" value={formatDuration(metrics.uptimeSeconds)} />
+                <Signal label="RAM available" value={formatBytes(metrics.memory.availableBytes)} />
+                <Signal label="Root storage free" value={formatBytes(metrics.disk.freeBytes)} />
+                <Signal label="Load average" value={[metrics.cpu.load1, metrics.cpu.load5, metrics.cpu.load15].map(formatLoad).join(" / ")} detail="1, 5, and 15 minutes" />
+                <Signal label="Network received" value={networkRate ? formatBytes(networkRate.received) + "/s" : "—"} detail={formatBytes(metrics.network.receivedBytes) + " total"} />
+                <Signal label="Network sent" value={networkRate ? formatBytes(networkRate.sent) + "/s" : "—"} detail={formatBytes(metrics.network.transmittedBytes) + " total"} />
+              </dl>
+              {!networkRate && <p className="sm-vps-note">Traffic rates need two consecutive samples.</p>}
             </section>
           </div>
-          </div>
+
+          <section className="sm-vps-snapshot glass-panel" aria-labelledby="vps-snapshot-title">
+            <header className="sm-vps-panel-heading"><div><h2 id="vps-snapshot-title">Server Snapshot</h2><p>Host and runtime details</p></div></header>
+            <dl className="sm-vps-snapshot-grid">
+              <Signal label="Hostname" value={metrics.hostname || "Unknown"} />
+              <Signal label="OS" value={metrics.operatingSystem || "Unknown"} />
+              <Signal label="Architecture" value={metrics.architecture || "Unknown"} />
+              <Signal label="Processes" value={String(metrics.processCount)} />
+              <Signal label="Root filesystem" value={metrics.disk.fileSystem || "Unknown"} />
+              <Signal label="Last updated" value={formatDateTime(metrics.capturedAtUtc)} />
+            </dl>
+          </section>
         </>
       ) : null}
     </div>
@@ -252,102 +230,102 @@ export default function Dashboard() {
 
 function MetricCard({
   title,
-  icon,
   value,
   detail,
   percent,
   accent
 }: {
   title: string;
-  icon: string;
   value: string;
   detail: string;
   percent: number;
   accent: "blue" | "emerald" | "amber" | "purple";
 }) {
+
   return (
-    <section className="glass-panel rounded-xl border border-white/5 p-5">
-      <div className="mb-4 flex items-start justify-between">
-        <div>
-          <h3 className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">{title}</h3>
-          <p className="mt-2 text-3xl font-bold text-white">{value}</p>
-        </div>
-        <span className={`material-symbols-outlined text-lg ${accentTextClass(accent)}`}>{icon}</span>
+    <article className="sm-vps-metric glass-panel" data-accent={accent}>
+      <div className="sm-vps-metric-heading">
+        <h2>{title}</h2>
+        <span className="sm-vps-metric-icon"><MetricIcon accent={accent} /></span>
       </div>
-      <div className="mb-2 h-2 overflow-hidden rounded-full bg-white/5">
-        <div className={`h-full rounded-full ${accentBgClass(accent)}`} style={{ width: `${clampPercent(percent)}%` }} />
+      <p className="sm-vps-value">{value}</p>
+      <div className="sm-vps-meter" aria-hidden="true">
+        <span style={{ width: `${clampPercent(percent)}%` }} />
       </div>
-      <p className="text-xs text-neutral-500">{detail}</p>
-    </section>
+      <p className="sm-vps-metric-detail">{detail}</p>
+    </article>
   );
+}
+
+const metricIconPaths = {
+  blue: "M7 7h10v10H7z M10 10h4v4h-4z M9 3v4m6-4v4M9 17v4m6-4v4M3 9h4m-4 6h4m10-6h4m-4 6h4",
+  emerald: "M3 7h18v10H3z M7 10v4m5-4v4m5-4v4M7 17v3m5-3v3m5-3v3",
+  amber: "M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4",
+  purple: "M4 5h16v6H4z M4 13h16v6H4z M7 8h1m-1 8h1",
+} as const;
+
+function MetricIcon({ accent }: { accent: keyof typeof metricIconPaths }) {
+  return <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={metricIconPaths[accent]} /></svg>;
 }
 
 function TrendChart({ samples }: { samples: SystemMetrics[] }) {
   const series: Array<{ key: MetricKey; color: string; values: number[] }> = [
-    { key: "cpu", color: "#60a5fa", values: samples.map((sample) => sample.cpu.usagePercent ?? 0) },
-    { key: "memory", color: "#34d399", values: samples.map((sample) => sample.memory.usagePercent) },
-    { key: "swap", color: "#fbbf24", values: samples.map((sample) => sample.memory.swapUsagePercent) },
-    { key: "disk", color: "#c084fc", values: samples.map((sample) => sample.disk.usagePercent) }
+    { key: "cpu", color: "var(--vps-cpu)", values: samples.map((sample) => sample.cpu.usagePercent ?? 0) },
+    { key: "memory", color: "var(--vps-ram)", values: samples.map((sample) => sample.memory.usagePercent) },
+    { key: "swap", color: "var(--vps-swap)", values: samples.map((sample) => sample.memory.swapUsagePercent) },
+    { key: "disk", color: "var(--vps-disk)", values: samples.map((sample) => sample.disk.usagePercent) },
   ];
+  const hasTrend = samples.length > 1;
 
   return (
-    <div className="relative h-[320px] overflow-hidden rounded-lg border border-white/5 bg-black/20">
-      <div className="absolute inset-0 flex flex-col justify-between p-5">
+    <div className="sm-vps-chart-shell">
+      <div className="sm-vps-plot">
         {[100, 75, 50, 25, 0].map((value) => (
-          <div key={value} className="flex items-center gap-3">
-            <span className="w-8 text-right text-[10px] text-neutral-600">{value}%</span>
-            <div className="h-px flex-1 bg-white/5" />
+          <div key={value} className="sm-vps-chart-gridline" style={{ top: `${100 - value}%` }} aria-hidden="true">
+            <span>{value}%</span>
           </div>
         ))}
+        {hasTrend ? (
+          <svg className="sm-vps-chart-lines" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="CPU, RAM, swap and disk usage over the displayed samples">
+            {series.map((item) => (
+              <polyline key={item.key} fill="none" points={toPolylinePoints(item.values)} stroke={item.color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
+        ) : <p className="sm-vps-chart-empty">Collecting trend samples…</p>}
       </div>
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-        {series.map((item) => (
-          <polyline
-            key={item.key}
-            fill="none"
-            points={toPolylinePoints(item.values)}
-            stroke={item.color}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.8"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-      </svg>
-      {samples.length < 2 && (
-        <div className="absolute inset-0 flex items-center justify-center text-sm text-neutral-500">
-          Collecting trend samples...
-        </div>
-      )}
+      {hasTrend && <div className="sm-vps-chart-times">
+        <span>{formatSampleTime(samples[0].capturedAtUtc)}</span>
+        <span>{formatSampleTime(samples[samples.length - 1].capturedAtUtc)}</span>
+      </div>}
     </div>
   );
 }
 
 function Legend({ color, label }: { color: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={`h-2 w-2 rounded-full ${color}`} />
-      {label}
-    </span>
-  );
+  return <span><i aria-hidden="true" style={{ backgroundColor: color }} />{label}</span>;
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-start justify-between gap-4 rounded-lg bg-white/[0.03] px-3 py-2">
-      <span className="text-xs uppercase tracking-widest text-neutral-500">{label}</span>
-      <span className="max-w-[70%] break-words text-right text-sm text-neutral-200">{value}</span>
-    </div>
-  );
+function Signal({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return <div className="sm-vps-signal"><dt>{label}</dt><dd>{value}{detail && <small>{detail}</small>}</dd></div>;
 }
 
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-white/5 bg-black/20 p-3">
-      <p className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">{label}</p>
-      <p className="mt-2 text-lg font-bold text-white">{value}</p>
-    </div>
-  );
+function formatSampleTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function getNetworkRate(samples: SystemMetrics[]) {
+  if (samples.length < 2) return null;
+  const current = samples[samples.length - 1];
+  const previous = samples[samples.length - 2];
+  const seconds = (Date.parse(current.capturedAtUtc) - Date.parse(previous.capturedAtUtc)) / 1000;
+  const received = current.network.receivedBytes - previous.network.receivedBytes;
+  const sent = current.network.transmittedBytes - previous.network.transmittedBytes;
+  const restarted = current.uptimeSeconds !== undefined && previous.uptimeSeconds !== undefined &&
+    current.uptimeSeconds < previous.uptimeSeconds;
+  if (restarted || !Number.isFinite(seconds) || seconds <= 0 || !Number.isFinite(received) ||
+      !Number.isFinite(sent) || received < 0 || sent < 0) return null;
+  return { received: received / seconds, sent: sent / seconds };
 }
 
 function toPolylinePoints(values: number[]) {
@@ -435,30 +413,4 @@ function healthClass(label: string) {
   }
 
   return "border-white/10 bg-white/5 text-neutral-300";
-}
-
-function accentTextClass(accent: "blue" | "emerald" | "amber" | "purple") {
-  switch (accent) {
-    case "blue":
-      return "text-blue-300";
-    case "emerald":
-      return "text-emerald-300";
-    case "amber":
-      return "text-amber-300";
-    case "purple":
-      return "text-purple-300";
-  }
-}
-
-function accentBgClass(accent: "blue" | "emerald" | "amber" | "purple") {
-  switch (accent) {
-    case "blue":
-      return "bg-blue-400";
-    case "emerald":
-      return "bg-emerald-400";
-    case "amber":
-      return "bg-amber-300";
-    case "purple":
-      return "bg-purple-300";
-  }
 }
