@@ -89,6 +89,9 @@ namespace Smapi.API.Models.DTOs
         public bool PublishAsStory { get; set; }
     }
 
+    public record FacebookQueueScheduleForm(
+        int DailyPostCount, string StartAt, string[] DailyTimes, int TimezoneOffsetMinutes);
+
     public class FacebookReelUploadBatchResponse
     {
         public bool Success { get; set; }

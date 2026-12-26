@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Smapi.API.Data;
 using Smapi.API.Models;
 using Smapi.API.Models.DTOs;
@@ -415,6 +418,80 @@ namespace Smapi.API.Controllers
             return Accepted(ToResponse(job));
         }
 
+        [HttpGet("last-schedule/{userId}/{pageId}/{platform}")]
+        public async Task<IActionResult> GetLastSchedule(string userId, string pageId, string platform,
+            CancellationToken cancellationToken)
+        {
+            var normalized = NormalizeSourcePlatform(platform);
+            if (normalized is null) return BadRequest();
+            var connection = await GetSchedulePageAsync(userId, pageId, cancellationToken);
+            if (connection is null) return NotFound();
+            Response.Headers.CacheControl = "no-store";
+            return Ok(new { schedule = await ReadScheduleAsync(connection.Id, normalized, cancellationToken) });
+        }
+
+        [HttpPut("last-schedule/{userId}/{pageId}/{platform}")]
+        public async Task<IActionResult> ImportLastSchedule(string userId, string pageId, string platform,
+            FacebookQueueScheduleForm form, CancellationToken cancellationToken)
+        {
+            var normalized = NormalizeSourcePlatform(platform);
+            if (normalized is null || form.DailyPostCount is < 1 or > 48
+                || form.TimezoneOffsetMinutes is < -840 or > 840
+                || !DateTime.TryParseExact(form.StartAt, "yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out _)
+                || form.DailyTimes is null || form.DailyTimes.Length != form.DailyPostCount
+                || form.DailyTimes.Any(value => !TimeOnly.TryParseExact(value, "HH:mm",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                || form.DailyTimes.Distinct().Count() != form.DailyPostCount)
+                return BadRequest();
+
+            var connection = await GetSchedulePageAsync(userId, pageId, cancellationToken);
+            if (connection is null) return NotFound();
+            await WriteScheduleAsync(connection.Id, normalized, form, overwrite: false, cancellationToken);
+            Response.Headers.CacheControl = "no-store";
+            return Ok(new { schedule = await ReadScheduleAsync(connection.Id, normalized, cancellationToken) });
+        }
+
+        private async Task<FacebookPage?> GetSchedulePageAsync(string userId, string pageId,
+            CancellationToken cancellationToken)
+        {
+            const string prefix = "Bearer ";
+            var authorization = Request.Headers.Authorization.ToString();
+            if (!authorization.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                || authorization.Length <= prefix.Length || authorization.Length > 8192) return null;
+
+            var connection = await _context.FacebookPages.AsNoTracking().FirstOrDefaultAsync(
+                page => page.UserId == userId && page.PageId == pageId, cancellationToken);
+            return connection is not null && !string.IsNullOrEmpty(connection.AccessToken)
+                && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(connection.AccessToken),
+                    Encoding.UTF8.GetBytes(authorization[prefix.Length..])) ? connection : null;
+        }
+
+        private Task<FacebookQueueScheduleForm?> ReadScheduleAsync(int facebookPageId, string platform,
+            CancellationToken cancellationToken) =>
+            _context.FacebookQueueSchedules.AsNoTracking()
+                .Where(item => item.FacebookPageId == facebookPageId && item.Platform == platform)
+                .Select(item => new FacebookQueueScheduleForm(item.DailyPostCount, item.StartAt, item.DailyTimes,
+                    item.TimezoneOffsetMinutes))
+                .SingleOrDefaultAsync(cancellationToken);
+
+        private Task<int> WriteScheduleAsync(int facebookPageId, string platform, FacebookQueueScheduleForm form,
+            bool overwrite, CancellationToken cancellationToken) =>
+            overwrite ? _context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "FacebookQueueSchedules"
+                    ("FacebookPageId", "Platform", "DailyPostCount", "StartAt", "DailyTimes", "TimezoneOffsetMinutes")
+                VALUES ({facebookPageId}, {platform}, {form.DailyPostCount}, {form.StartAt}, {form.DailyTimes}, {form.TimezoneOffsetMinutes})
+                ON CONFLICT ("FacebookPageId", "Platform") DO UPDATE SET
+                    "DailyPostCount" = EXCLUDED."DailyPostCount", "StartAt" = EXCLUDED."StartAt",
+                    "DailyTimes" = EXCLUDED."DailyTimes", "TimezoneOffsetMinutes" = EXCLUDED."TimezoneOffsetMinutes"
+                """, cancellationToken)
+            : _context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "FacebookQueueSchedules"
+                    ("FacebookPageId", "Platform", "DailyPostCount", "StartAt", "DailyTimes", "TimezoneOffsetMinutes")
+                VALUES ({facebookPageId}, {platform}, {form.DailyPostCount}, {form.StartAt}, {form.DailyTimes}, {form.TimezoneOffsetMinutes})
+                ON CONFLICT ("FacebookPageId", "Platform") DO NOTHING
+                """, cancellationToken);
+
         [HttpPost("batch")]
         public async Task<ActionResult<FacebookReelUploadBatchResponse>> CreateBatch(
             [FromBody] CreateFacebookReelUploadBatchRequest request,
@@ -603,7 +680,21 @@ namespace Smapi.API.Controllers
 
             if (jobs.Count > 0 || rescheduledJobs.Count > 0 || duplicateExistingJobs.Count > 0)
             {
+                // Store the settings in the same transaction as the accepted queue changes.
+                await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+                if ((jobs.Count > 0 || rescheduledJobs.Count > 0)
+                    && dailyTimes.Count == request.DailyPostCount
+                    && request.TimezoneOffsetMinutes is >= -840 and <= 840)
+                {
+                    var localStart = startAt.AddMinutes(-request.TimezoneOffsetMinutes);
+                    var form = new FacebookQueueScheduleForm(request.DailyPostCount,
+                        localStart.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture),
+                        dailyTimes.Select(time => time.ToString(@"hh\:mm", CultureInfo.InvariantCulture)).ToArray(),
+                        request.TimezoneOffsetMinutes);
+                    await WriteScheduleAsync(page.Id, request.Platform, form, overwrite: true, cancellationToken);
+                }
                 await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
 
                 foreach (var job in jobs)
                 {

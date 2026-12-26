@@ -434,6 +434,35 @@ namespace Smapi.API.Migrations
                     b.ToTable("FacebookPostUrls");
                 });
 
+            modelBuilder.Entity("Smapi.API.Models.FacebookQueueSchedule", b =>
+                {
+                    b.Property<int>("FacebookPageId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Platform")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("DailyPostCount")
+                        .HasColumnType("integer");
+
+                    b.PrimitiveCollection<string[]>("DailyTimes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("StartAt")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("TimezoneOffsetMinutes")
+                        .HasColumnType("integer");
+
+                    b.HasKey("FacebookPageId", "Platform");
+
+                    b.ToTable("FacebookQueueSchedules");
+                });
+
             modelBuilder.Entity("Smapi.API.Models.FacebookReelUploadJob", b =>
                 {
                     b.Property<int>("Id")
@@ -686,6 +715,17 @@ namespace Smapi.API.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("FacebookMetaApp");
+                });
+
+            modelBuilder.Entity("Smapi.API.Models.FacebookQueueSchedule", b =>
+                {
+                    b.HasOne("Smapi.API.Models.FacebookPage", "FacebookPage")
+                        .WithMany()
+                        .HasForeignKey("FacebookPageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FacebookPage");
                 });
 
             modelBuilder.Entity("Smapi.API.Models.FacebookReelUploadJob", b =>

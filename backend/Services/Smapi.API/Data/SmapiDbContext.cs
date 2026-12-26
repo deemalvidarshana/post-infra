@@ -13,6 +13,7 @@ namespace Smapi.API.Data
         public DbSet<FacebookMetaApp> FacebookMetaApps { get; set; }
         public DbSet<FacebookPostUrl> FacebookPostUrls { get; set; }
         public DbSet<FacebookReelUploadJob> FacebookReelUploadJobs { get; set; }
+        public DbSet<FacebookQueueSchedule> FacebookQueueSchedules { get; set; }
         public DbSet<FacebookAutoReplySetting> FacebookAutoReplySettings { get; set; }
         public DbSet<FacebookCommentEvent> FacebookCommentEvents { get; set; }
         public DbSet<S3StorageSetting> S3StorageSettings { get; set; }
@@ -54,6 +55,13 @@ namespace Smapi.API.Data
                     .WithMany()
                     .HasForeignKey(e => e.FacebookPostUrlId)
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<FacebookQueueSchedule>(entity =>
+            {
+                entity.HasKey(e => new { e.FacebookPageId, e.Platform });
+                entity.HasOne(e => e.FacebookPage).WithMany()
+                    .HasForeignKey(e => e.FacebookPageId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<FacebookAutoReplySetting>(entity =>
