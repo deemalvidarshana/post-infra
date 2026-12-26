@@ -132,10 +132,6 @@ export default function QueuePage() {
     [downloadedPostIds, publishedPostIds, visibleJobs]
   );
   const queueActionCount = queueablePosts.length + (includeQueued ? reschedulableQueuedJobs.length : 0);
-  const schedulePreview = useMemo(
-    () => dailyTimes.map((time) => formatTimeLabel(time)).join(", "),
-    [dailyTimes]
-  );
 
   const loadData = useCallback(async (nextUserId = userId) => {
     if (!nextUserId.trim()) {
@@ -766,10 +762,8 @@ export default function QueuePage() {
                   <input key={index + "-" + dailyTimes.length} required type="time" aria-label={"Time " + (index + 1)} value={time} onChange={(event) => handleDailyTimeChange(index, event.target.value)} />
                 ))}
               </div>
-              {schedulePreview && <p className="sm-q-note">Schedule slots: {schedulePreview}</p>}
             </fieldset>
             <label className="sm-q-check"><input type="checkbox" checked={includeQueued} onChange={(event) => setIncludeQueued(event.target.checked)} /><span>Reschedule existing queued jobs from Start At</span></label>
-            <p className="sm-q-note">Uses downloaded {sourcePlatform} videos and their saved captions. Does not download them again.</p>
             <div className="sm-q-panel-action">
               <button type="submit" disabled={isSubmitting || queueActionCount === 0} className="sm-q-button sm-q-primary">
                 {isSubmitting ? "Queueing…" : (includeQueued ? "Reschedule" : "Queue") + " " + queueActionCount + " " + sourcePlatform + " Video" + (queueActionCount === 1 ? "" : "s")}
@@ -1075,17 +1069,6 @@ function minutesToTimeValue(minutes: number) {
 
 function isValidDailyTime(value: string) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-}
-
-function formatTimeLabel(value: string) {
-  if (!isValidDailyTime(value)) {
-    return value;
-  }
-
-  const [hoursText, minutesText] = value.split(":");
-  const date = new Date();
-  date.setHours(Number(hoursText), Number(minutesText), 0, 0);
-  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function isDownloadedPlatformVideo(post: ScrapedPost, sourcePlatform: SourcePlatform) {
