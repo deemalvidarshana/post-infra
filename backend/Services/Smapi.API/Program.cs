@@ -62,6 +62,8 @@ builder.Services.AddHttpClient<IFacebookCommentsPublisher, FacebookCommentsPubli
 builder.Services.AddScoped<IFacebookWebhookReceiver, FacebookWebhookReceiver>();
 builder.Services.AddScoped<IFacebookCommentReplyProcessor, FacebookCommentReplyProcessor>();
 builder.Services.AddHostedService<FacebookReelUploadWorker>();
+if (builder.Configuration.GetValue("FacebookNativeScheduling:WorkerEnabled", true))
+    builder.Services.AddHostedService<NativeReelLocalCopyCleanupWorker>();
 builder.Services.AddHostedService<PublishedReelLocalVideoCleanupWorker>();
 builder.Services.AddHostedService<FacebookPostS3UploadWorker>();
 builder.Services.AddHostedService<FacebookCommentReplyWorker>();

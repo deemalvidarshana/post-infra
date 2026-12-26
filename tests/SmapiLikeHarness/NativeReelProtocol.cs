@@ -35,7 +35,7 @@ internal static class NativeReelProtocol
             }
             catch (HttpRequestException) { }
             var status = await publisher.GetNativeStatusAsync("fixture-video", "fixture-token", "v24.0", default);
-            Require(status is { PublishStatus: "scheduled", HasError: false } && status.PublishTimeUnix == timestamp,
+            Require(status is { PublishStatus: "scheduled", HasError: false, MediaReady: true } && status.PublishTimeUnix == timestamp,
                 "scheduled status and timestamp were both confirmed");
             Require(handler.Calls == 4 && handler.FinishCount == 1, "not re-finished when the response was lost");
             Console.WriteLine("Native Reel mock: schedule window, binary upload, exact epoch, persisted remote ID, and non-repeating reconciliation passed.");
@@ -67,7 +67,7 @@ internal static class NativeReelProtocol
             {
                 Require(uri.AbsoluteUri == "https://graph.facebook.com/v24.0/fixture-video?fields=status", "fetches the known Reel");
                 Require(request.Headers.Authorization?.Parameter == "fixture-token", "uses bearer header for status");
-                return Json("""{"status":{"publishing_phase":{"publish_status":"scheduled","publish_time":""" + timestamp + "}}}");
+                return Json("""{"status":{"video_status":"ready","publishing_phase":{"publish_status":"scheduled","publish_time":""" + timestamp + "}}}");
             }
             var body = await request.Content!.ReadAsStringAsync(token);
             if (uri.Host == "rupload.facebook.com")

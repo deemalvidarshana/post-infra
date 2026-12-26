@@ -270,10 +270,13 @@ VALUES ('schedule-test-user','page-a','https://example.invalid/native-valid','Qu
         date_trunc('second',now())+interval '5 days',now(),now(),'native-fixture.mp4') RETURNING "Id";
 ''')
 due = sql('SELECT "ScheduledFor" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + valid_id)
-status, mixed = call("/facebook-schedule", "POST", {**native, "jobIds": [int(normal_id), int(valid_id)]})
+status, mixed = call("/facebook-schedule", "POST",
+                     {**native, "jobIds": [int(normal_id), int(valid_id)], "autoDeleteLocalCopy": True})
 assert status == 202 and [row["status"] for row in mixed["results"]] == ["rejected", "pending"], (status, mixed)
 assert sql('SELECT "ScheduledFor" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + valid_id) == due
 assert sql('SELECT "Status" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + normal_id) == "Queued"
+assert sql('SELECT "AutoDeleteLocalCopy" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + normal_id) == "f"
+assert sql('SELECT "AutoDeleteLocalCopy" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + valid_id) == "t"
 managed_id = sql("""
 INSERT INTO "FacebookReelUploadJobs"
     ("UserId","PageId","VideoSourceUrl","Status","GraphApiVersion","PublishAsStory",

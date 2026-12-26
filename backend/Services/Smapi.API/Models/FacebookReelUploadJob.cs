@@ -32,6 +32,22 @@ namespace Smapi.API.Models
             && value <= now.AddDays(29);
     }
 
+    public static class NativeReelCopyCleanup
+    {
+        public const string Pending = "pending";
+        public const string Deferred = "deferred";
+        public const string Deleted = "deleted";
+        public const string Retained = "retained";
+
+        public static void Retain(FacebookReelUploadJob job, string reason)
+        {
+            if (!job.AutoDeleteLocalCopy || job.LocalCopyCleanupStatus == Deleted) return;
+            job.LocalCopyCleanupStatus = Retained;
+            job.LocalCopyCleanupMessage = reason;
+            job.LocalCopyCleanupCheckAt = null;
+        }
+    }
+
     public class FacebookReelUploadJob
     {
         public int Id { get; set; }
@@ -89,6 +105,19 @@ namespace Smapi.API.Models
         public string? FacebookScheduleMessage { get; set; }
 
         public DateTime? FacebookScheduleCheckAt { get; set; }
+
+        public bool AutoDeleteLocalCopy { get; set; }
+
+        [MaxLength(32)]
+        public string? LocalCopyCleanupStatus { get; set; }
+
+        [MaxLength(512)]
+        public string? LocalCopyCleanupMessage { get; set; }
+
+        [MaxLength(192)]
+        public string? LocalCopyCleanupFingerprint { get; set; }
+
+        public DateTime? LocalCopyCleanupCheckAt { get; set; }
 
         public bool PublishAsStory { get; set; }
 

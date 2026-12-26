@@ -59,6 +59,7 @@ namespace Smapi.API.Services
 
             var jobs = await dbContext.FacebookReelUploadJobs
                 .Where(job => job.Status == FacebookReelUploadJobStatus.Published
+                    && (!job.AutoDeleteLocalCopy || job.FacebookScheduleStatus == null)
                     && job.RetainUntil != null
                     && job.CompletedAt != null
                     && job.CompletedAt <= completedBefore
@@ -105,7 +106,9 @@ namespace Smapi.API.Services
                 .AsNoTracking()
                 .AnyAsync(job => job.S3Key == storageKey
                     && (
-                        (job.Status != FacebookReelUploadJobStatus.Published
+                        (job.AutoDeleteLocalCopy && job.FacebookScheduleStatus != null
+                            && job.LocalCopyCleanupStatus != NativeReelCopyCleanup.Deleted)
+                        || (job.Status != FacebookReelUploadJobStatus.Published
                             && job.Status != FacebookReelUploadJobStatus.Failed)
                         || (job.Status == FacebookReelUploadJobStatus.Published
                             && (!job.CompletedAt.HasValue || job.CompletedAt > completedBefore))),

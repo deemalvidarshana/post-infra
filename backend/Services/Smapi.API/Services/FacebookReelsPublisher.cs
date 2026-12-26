@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Smapi.API.Services
 {
     public record FacebookReelPublishResult(string VideoId, string? PostId);
-    public record FacebookNativeReelStatus(string? PublishStatus, long? PublishTimeUnix, bool HasError);
+    public record FacebookNativeReelStatus(string? PublishStatus, long? PublishTimeUnix, bool HasError, bool MediaReady = false);
     public record FacebookStoryPublishResult(string? StoryId);
 
     public interface IFacebookReelsPublisher
@@ -169,15 +169,26 @@ namespace Smapi.API.Services
             if (!document.RootElement.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Object)
                 return new(null, null, false);
 
-            var error = GetOptionalString(status, "video_status") is "error" or "expired" or "upload_failed";
+            var videoStatus = GetOptionalString(status, "video_status");
+            var uploading = PhaseStatus(status, "uploading_phase");
+            var processing = PhaseStatus(status, "processing_phase");
+            var mediaReady = videoStatus == "ready"
+                || ((uploading is "complete" or "completed") && (processing is "complete" or "completed"));
+            var error = (videoStatus is "error" or "expired" or "upload_failed")
+                || uploading == "error" || processing == "error";
             if (!status.TryGetProperty("publishing_phase", out var phase) || phase.ValueKind != JsonValueKind.Object)
                 return new(null, null, error);
             var publishStatus = GetOptionalString(phase, "publish_status");
             var time = GetOptionalString(phase, "publish_time");
             return new(publishStatus,
                 long.TryParse(time, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp) ? timestamp : null,
-                error || publishStatus == "error" || GetOptionalString(phase, "status") == "error");
+                error || publishStatus == "error" || GetOptionalString(phase, "status") == "error",
+                mediaReady);
         }
+
+        private static string? PhaseStatus(JsonElement status, string field) =>
+            status.TryGetProperty(field, out var phase) && phase.ValueKind == JsonValueKind.Object
+                ? GetOptionalString(phase, "status") : null;
 
         public Task<FacebookStoryPublishResult> PublishStoryAsync(
             string pageId, string pageAccessToken, string videoFilePath, string graphApiVersion,
@@ -236,7 +247,16 @@ namespace Smapi.API.Services
             });
 
             using var finishResponse = await client.PostAsync(storyUrl, finishContent, cancellationToken);
-            var finishJson = await ReadJsonAsync(finishResponse, "Facebook Page Story publish finish", cancellationToken);
+            using var finishJson = await ReadJsonAsync(finishResponse, "Facebook Page Story publish finish", cancellationToken);
+            if (strict)
+            {
+                var payload = finishJson.RootElement;
+                var storyId = payload.ValueKind == JsonValueKind.Object ? GetOptionalString(payload, "post_id") : null;
+                if (payload.ValueKind != JsonValueKind.Object || !payload.TryGetProperty("success", out var success)
+                    || success.ValueKind != JsonValueKind.True || string.IsNullOrWhiteSpace(storyId))
+                    throw new InvalidOperationException("Facebook did not confirm Story publication.");
+                return new FacebookStoryPublishResult(storyId);
+            }
 
             return new FacebookStoryPublishResult(
                 GetOptionalString(finishJson, "post_id")

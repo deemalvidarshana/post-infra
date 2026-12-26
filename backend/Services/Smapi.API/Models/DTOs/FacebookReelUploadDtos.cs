@@ -16,6 +16,8 @@ namespace Smapi.API.Models.DTOs
         [Required, MaxLength(256)]
         public string OperatorPassword { get; set; } = string.Empty;
 
+        public bool AutoDeleteLocalCopy { get; set; }
+
         [Required, MinLength(1), MaxLength(100)]
         public int[] JobIds { get; set; } = Array.Empty<int>();
     }
@@ -160,6 +162,12 @@ namespace Smapi.API.Models.DTOs
         public string? FacebookScheduleStatus { get; set; }
 
         public string? FacebookScheduleMessage { get; set; }
+
+        public bool AutoDeleteLocalCopy { get; set; }
+
+        public string? LocalCopyCleanupStatus { get; set; }
+
+        public string? LocalCopyCleanupMessage { get; set; }
 
         public string? FacebookVideoId { get; set; }
 

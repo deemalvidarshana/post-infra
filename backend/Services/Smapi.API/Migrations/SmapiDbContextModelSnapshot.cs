@@ -477,6 +477,9 @@ namespace Smapi.API.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("AutoDeleteLocalCopy")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Caption")
                         .HasColumnType("text");
 
@@ -518,6 +521,21 @@ namespace Smapi.API.Migrations
 
                     b.Property<string>("GraphApiVersion")
                         .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("LocalCopyCleanupCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LocalCopyCleanupFingerprint")
+                        .HasMaxLength(192)
+                        .HasColumnType("character varying(192)");
+
+                    b.Property<string>("LocalCopyCleanupMessage")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("LocalCopyCleanupStatus")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
@@ -586,6 +604,8 @@ namespace Smapi.API.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("FacebookPostUrlId");
+
+                    b.HasIndex("LocalCopyCleanupCheckAt");
 
                     b.HasIndex("Status");
 

@@ -346,6 +346,7 @@ namespace Smapi.API.Services
                 job.FacebookScheduleStatus = FacebookNativeSchedule.Scheduled;
                 job.FacebookScheduleMessage = "Reel published. Check the interrupted Story in Facebook.";
                 job.StoryErrorMessage = "Story outcome not confirmed; not retried to prevent duplicate Stories.";
+                NativeReelCopyCleanup.Retain(job, "Local copy retained because Facebook Story was not confirmed.");
                 job.CompletedAt = DateTime.UtcNow;
                 job.FacebookScheduleCheckAt = null;
                 await db.SaveChangesAsync(cancellationToken);
@@ -369,11 +370,21 @@ namespace Smapi.API.Services
                         return true;
                     }
 
+                    var original = job.AutoDeleteLocalCopy
+                        ? NativeReelLocalCopy.Capture(storage.RootDirectory, job.S3Key) : null;
+
                     var result = await publisher.ScheduleAsync(job.PageId, page.AccessToken, file, job.Caption,
                         job.GraphApiVersion, due, async id =>
                         {
                             job.FacebookVideoId = id;
                             job.StartedAt = DateTime.UtcNow;
+                            if (job.AutoDeleteLocalCopy)
+                            {
+                                if (original is null || original != NativeReelLocalCopy.Capture(storage.RootDirectory, job.S3Key))
+                                    NativeReelCopyCleanup.Retain(job, "Local copy retained because its original file could not be verified.");
+                                else
+                                    job.LocalCopyCleanupFingerprint = original;
+                            }
                             await db.SaveChangesAsync(cancellationToken);
                         }, cancellationToken);
                     job.FacebookPostId = result.PostId;
@@ -452,7 +463,32 @@ namespace Smapi.API.Services
                 {
                     job.FacebookScheduleStatus = FacebookNativeSchedule.Scheduled;
                     job.FacebookScheduleMessage = "Scheduled time confirmed by Facebook.";
-                    job.FacebookScheduleCheckAt = due > now ? due : now.AddMinutes(1);
+                    if (job.AutoDeleteLocalCopy && job.LocalCopyCleanupStatus == NativeReelCopyCleanup.Pending
+                        && job.LocalCopyCleanupCheckAt is null)
+                    {
+                        if (job.PublishAsStory)
+                        {
+                            job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
+                            job.LocalCopyCleanupMessage = "Waiting for Facebook Story publication.";
+                        }
+                        else if (resultStatus.MediaReady)
+                        {
+                            job.LocalCopyCleanupMessage = "Facebook confirmed the schedule. Local cleanup is queued.";
+                            job.LocalCopyCleanupCheckAt = now;
+                        }
+                        else if (now >= (job.StartedAt ?? now).AddMinutes(45))
+                        {
+                            NativeReelCopyCleanup.Retain(job, "Local copy retained because Facebook video processing was not confirmed.");
+                        }
+                        else
+                        {
+                            job.LocalCopyCleanupMessage = "Facebook scheduled the Reel. Waiting for its video processing to finish.";
+                        }
+                    }
+                    job.FacebookScheduleCheckAt = job.AutoDeleteLocalCopy
+                        && job.LocalCopyCleanupStatus == NativeReelCopyCleanup.Pending
+                        && job.LocalCopyCleanupCheckAt is null
+                        ? now.AddMinutes(1) : due > now ? due : now.AddMinutes(1);
                     job.UpdatedAt = now;
                     await db.SaveChangesAsync(cancellationToken);
                     return true;
@@ -489,6 +525,20 @@ namespace Smapi.API.Services
                 job.Status = FacebookReelUploadJobStatus.Published;
                 job.FacebookScheduleStatus = FacebookNativeSchedule.Scheduled;
                 job.FacebookScheduleMessage = "Publication confirmed by Facebook.";
+                if (job.AutoDeleteLocalCopy && job.LocalCopyCleanupStatus != NativeReelCopyCleanup.Deleted
+                    && job.LocalCopyCleanupStatus != NativeReelCopyCleanup.Retained)
+                {
+                    if (job.PublishAsStory && (job.StoryPublishedAt is null || job.StoryErrorMessage is not null))
+                        NativeReelCopyCleanup.Retain(job, "Local copy retained because Facebook Story was not confirmed.");
+                    else if (job.PublishAsStory && job.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deferred)
+                    {
+                        job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Pending;
+                        job.LocalCopyCleanupMessage = "Facebook Story confirmed. Local cleanup is queued.";
+                        job.LocalCopyCleanupCheckAt = now;
+                    }
+                    else if (job.LocalCopyCleanupCheckAt is null)
+                        NativeReelCopyCleanup.Retain(job, "Local copy retained because the schedule itself was not confirmed.");
+                }
                 job.FacebookScheduleCheckAt = null;
                 job.CompletedAt = now;
                 job.UpdatedAt = now;
@@ -519,6 +569,7 @@ namespace Smapi.API.Services
             job.Status = FacebookReelUploadJobStatus.Queued;
             job.FacebookScheduleStatus = null;
             job.FacebookScheduleMessage = message;
+            NativeReelCopyCleanup.Retain(job, "Local copy retained because Facebook scheduling was not confirmed.");
             job.FacebookScheduleCheckAt = null;
             job.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
@@ -529,6 +580,7 @@ namespace Smapi.API.Services
         {
             job.FacebookScheduleStatus = FacebookNativeSchedule.Review;
             job.FacebookScheduleMessage = message;
+            NativeReelCopyCleanup.Retain(job, "Local copy retained because Facebook scheduling was not confirmed.");
             job.FacebookScheduleCheckAt = null;
             job.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(cancellationToken);

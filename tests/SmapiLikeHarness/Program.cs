@@ -14,6 +14,7 @@ var connection = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultC
     ?? throw new InvalidOperationException("Isolated test DB is required.");
 if (!connection.Contains("Database=schedule_test;") || !connection.StartsWith("Host=127.0.0.1;"))
     throw new InvalidOperationException("Refusing to run outside the isolated test DB.");
+await NativeLocalCopyHarness.RunAsync(connection);
 await using var db = new SmapiDbContext(new DbContextOptionsBuilder<SmapiDbContext>().UseNpgsql(connection).Options);
 var fake = new FixtureFacebook();
 using var http = new HttpClient(fake);

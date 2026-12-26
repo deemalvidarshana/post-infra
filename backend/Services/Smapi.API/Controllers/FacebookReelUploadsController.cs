@@ -153,6 +153,13 @@ namespace Smapi.API.Controllers
                         .SetProperty(item => item.FacebookScheduleStatus, FacebookNativeSchedule.Pending)
                         .SetProperty(item => item.FacebookScheduleMessage, "Waiting to send to Facebook.")
                         .SetProperty(item => item.FacebookScheduleCheckAt, now)
+                        .SetProperty(item => item.AutoDeleteLocalCopy, request.AutoDeleteLocalCopy)
+                        .SetProperty(item => item.LocalCopyCleanupStatus, request.AutoDeleteLocalCopy
+                            ? NativeReelCopyCleanup.Pending : null)
+                        .SetProperty(item => item.LocalCopyCleanupMessage, request.AutoDeleteLocalCopy
+                            ? "Waiting for Facebook schedule confirmation." : null)
+                        .SetProperty(item => item.LocalCopyCleanupFingerprint, (string?)null)
+                        .SetProperty(item => item.LocalCopyCleanupCheckAt, (DateTime?)null)
                         .SetProperty(item => item.UpdatedAt, now), cancellationToken);
                 results.Add(claimed == 1 ? new(id, "pending", "Waiting to send to Facebook.")
                     : new(id, "rejected", "This job changed; refresh the queue and try again."));
@@ -463,6 +470,12 @@ namespace Smapi.API.Controllers
                 return BadRequest(new { success = false, message = "Connect this Facebook Page before creating Reel upload jobs." });
             }
 
+            await using var storageTransaction = request.FacebookPostUrlId.HasValue
+                ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (storageTransaction is not null)
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
+
             FacebookPostUrl? scrapedPost = null;
             if (request.FacebookPostUrlId.HasValue)
             {
@@ -487,6 +500,7 @@ namespace Smapi.API.Controllers
                     {
                         MarkLocalDownloadMissing(scrapedPost);
                         await _context.SaveChangesAsync(cancellationToken);
+                        if (storageTransaction is not null) await storageTransaction.CommitAsync(cancellationToken);
                     }
 
                     return BadRequest(new { success = false, message = $"Only locally downloaded {request.Platform} videos can be queued for publishing." });
@@ -547,6 +561,8 @@ namespace Smapi.API.Controllers
 
             _context.FacebookReelUploadJobs.Add(job);
             await _context.SaveChangesAsync(cancellationToken);
+
+            if (storageTransaction is not null) await storageTransaction.CommitAsync(cancellationToken);
 
             await _queue.QueueAsync(new FacebookReelUploadWorkItem(job.Id, request), cancellationToken);
 
@@ -674,6 +690,12 @@ namespace Smapi.API.Controllers
             }
             
             _logger.LogInformation("CreateBatch: Found page {PageName}. Starting job creation.", page.PageName);
+
+            // Hold the same storage lock from source selection through creation. A newly
+            // queued job cannot start referencing a file during confirmed native cleanup.
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
 
             var matchedPosts = await _context.FacebookPostUrls
                 .Where(post => post.UserId == request.UserId)
@@ -817,7 +839,6 @@ namespace Smapi.API.Controllers
             if (jobs.Count > 0 || rescheduledJobs.Count > 0 || duplicateExistingJobs.Count > 0)
             {
                 // Store the settings in the same transaction as the accepted queue changes.
-                await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
                 if ((jobs.Count > 0 || rescheduledJobs.Count > 0)
                     && dailyTimes.Count == request.DailyPostCount
                     && request.TimezoneOffsetMinutes is >= -840 and <= 840)
@@ -846,6 +867,9 @@ namespace Smapi.API.Controllers
                         cancellationToken);
                 }
             }
+
+            if (jobs.Count == 0 && rescheduledJobs.Count == 0 && duplicateExistingJobs.Count == 0)
+                await transaction.CommitAsync(cancellationToken);
 
             var affectedJobs = jobs.Concat(rescheduledJobs).ToList();
 
@@ -886,6 +910,9 @@ namespace Smapi.API.Controllers
                     _ => job.FacebookScheduleStatus
                 },
                 FacebookScheduleMessage = job.FacebookScheduleMessage,
+                AutoDeleteLocalCopy = job.AutoDeleteLocalCopy,
+                LocalCopyCleanupStatus = job.LocalCopyCleanupStatus,
+                LocalCopyCleanupMessage = job.LocalCopyCleanupMessage,
                 S3Bucket = job.S3Bucket,
                 S3Region = job.S3Region,
                 S3EndpointUrl = job.S3EndpointUrl,
