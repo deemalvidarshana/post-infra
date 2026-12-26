@@ -1,0 +1,59 @@
+"""Exercise the isolated Next/API schedule contract without sending any real posts."""
+import json
+import subprocess
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+BASE = "http://127.0.0.1:5079/api/FacebookReelUploads"
+OWNER = "schedule-test-user"
+PAGE = "page-a"
+TOKEN = "fixture-page-a-token"
+A = {"dailyPostCount": 2, "startAt": "2090-01-02T08:00",
+     "dailyTimes": ["08:15", "20:15"], "timezoneOffsetMinutes": -330}
+B = {"dailyPostCount": 1, "startAt": "2090-01-02T09:00",
+     "dailyTimes": ["09:15"], "timezoneOffsetMinutes": -330}
+
+
+def call(path, method="GET", data=None, token=TOKEN):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = Request(BASE + path, data=json.dumps(data).encode() if data is not None else None,
+                  headers=headers, method=method)
+    try:
+        with urlopen(req, timeout=10) as res:
+            return res.status, json.load(res)
+    except HTTPError as err:
+        return err.code, None
+
+
+def sql(statement):
+    return subprocess.check_output(["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-c", statement], text=True).strip()
+
+
+sql("""
+INSERT INTO "FacebookPages" ("UserId", "PageId", "PageName", "AccessToken", "ConnectedAt")
+VALUES ('schedule-test-user', 'page-a', 'Page A', 'fixture-page-a-token', now()),
+       ('schedule-test-user', 'page-b', 'Page B', 'fixture-page-b-token', now()),
+       ('other-user', 'page-a', 'Other account', 'fixture-other-token', now());
+""")
+base = f"/last-schedule/{OWNER}/{PAGE}"
+assert call(base + "/TikTok", token=None)[0] == 404
+assert call(base + "/TikTok", token="fixture-other-token")[0] == 404
+assert call(base + "/TikTok") == (200, {"schedule": None})
+assert call(base + "/TikTok", "PUT", {**A, "dailyTimes": ["08:15", "08:15"]})[0] == 400
+assert call(base + "/TikTok", "PUT", A) == (200, {"schedule": A})
+assert call(base + "/TikTok", "PUT", B) == (200, {"schedule": A})
+assert call(base + "/TikTok") == (200, {"schedule": A})
+assert call(base + "/RedNote") == (200, {"schedule": None})
+assert call(f"/last-schedule/{OWNER}/page-b/TikTok", token="fixture-page-b-token") == (200, {"schedule": None})
+assert call("/last-schedule/other-user/page-a/TikTok", token="fixture-other-token") == (200, {"schedule": None})
+batch = {
+    "userId": OWNER, "pageId": PAGE, "platform": "TikTok",
+    **B, "startAt": "2090-01-02T03:30:00Z",
+}
+status, result = call("/batch", "POST", batch)
+assert status == 202 and result["queuedCount"] == 0, (status, result)
+assert call(base + "/TikTok") == (200, {"schedule": A})
+assert sql('SELECT count(*) FROM "FacebookReelUploadJobs"') == "0"
+print("Real database: first import, no stale overwrite, page/owner/source isolation, token validation, and no-op batch preservation passed.")

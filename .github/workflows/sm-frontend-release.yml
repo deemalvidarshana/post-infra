@@ -9,6 +9,49 @@ concurrency:
   group: sm-frontend-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  schedule-database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: schedule_test
+          POSTGRES_PASSWORD: fixture_only
+          POSTGRES_DB: schedule_test
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U schedule_test -d schedule_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and test real schedule storage on PostgreSQL
+        env:
+          ASPNETCORE_URLS: http://127.0.0.1:5079
+          ConnectionStrings__DefaultConnection: Host=127.0.0.1;Database=schedule_test;Username=schedule_test;Password=fixture_only
+          PGHOST: 127.0.0.1
+          PGUSER: schedule_test
+          PGPASSWORD: fixture_only
+          PGDATABASE: schedule_test
+          LocalStorage__RootPath: ${{ runner.temp }}/schedule-test-media
+        run: |
+          set -euo pipefail
+          project=backend/Services/Smapi.API
+          dotnet --list-sdks | grep '^10\.'
+          dotnet build "$project" --configuration Release
+          mkdir -p "$LocalStorage__RootPath"
+          dotnet "$project/bin/Release/net10.0/Smapi.API.dll" > "$RUNNER_TEMP/schedule-api.log" 2>&1 &
+          api=$!
+          trap 'kill "$api" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --max-time 2 -sSf http://127.0.0.1:5079/api/Pages/facebook/schedule-test-user >/dev/null; then break; fi
+            if ! kill -0 "$api" 2>/dev/null; then tail -80 "$RUNNER_TEMP/schedule-api.log"; exit 1; fi
+            sleep 1
+          done
+          python3 tests/sm_schedule_storage.py || { tail -80 "$RUNNER_TEMP/schedule-api.log"; exit 1; }
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
