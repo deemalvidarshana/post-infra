@@ -96,3 +96,12 @@
 .sm-ql-actions .sm-ql-send-icon:hover:not(:disabled) {background:#e4f2e8;}
 .sm-ql-send-result {margin:0 0 12px;padding:8px 10px;border:1px solid var(--sm-line);border-radius:4px;background:var(--sm-paper);font-size:13px;}
 .sm-ql-send-result ul {padding-inline-start:18px;list-style:disc;margin-top:4px;}
+
+.sm-ql-send-dialog {width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:20px;border:1px solid var(--sm-line);border-radius:8px;background:var(--sm-paper);color:var(--sm-ink);box-shadow:0 12px 40px #17272344;}
+.sm-ql-send-dialog::backdrop {background:#15241c7a;}
+.sm-ql-send-form {display:grid;gap:7px;}
+.sm-ql-send-form h3 {font-size:18px;font-weight:700;}
+.sm-ql-send-description {display:grid;gap:5px;margin-bottom:8px;font-size:13px;color:var(--sm-muted);}
+.sm-ql-send-form label {font-size:13px;font-weight:700;}
+.sm-ql-send-form input {width:100%;min-width:0;padding:7px 9px;margin-bottom:4px;border:1px solid var(--sm-line);border-radius:4px;background:var(--sm-paper);color:var(--sm-ink);}
+.sm-ql-send-form-actions {display:flex;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-top:5px;}

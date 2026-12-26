@@ -10,6 +10,12 @@ namespace Smapi.API.Models.DTOs
         [Required, MaxLength(128)]
         public string PageId { get; set; } = string.Empty;
 
+        [Required, MaxLength(254), EmailAddress]
+        public string OperatorEmail { get; set; } = string.Empty;
+
+        [Required, MaxLength(256)]
+        public string OperatorPassword { get; set; } = string.Empty;
+
         [Required, MinLength(1), MaxLength(100)]
         public int[] JobIds { get; set; } = Array.Empty<int>();
     }

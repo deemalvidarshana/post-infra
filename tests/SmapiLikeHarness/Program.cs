@@ -7,6 +7,7 @@ using Smapi.API.Models;
 using Smapi.API.Services;
 
 await NativeReelProtocol.RunAsync();
+await NativeOperatorAuth.RunAsync();
 if (args.Contains("--native-reels-only")) return;
 
 var connection = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")

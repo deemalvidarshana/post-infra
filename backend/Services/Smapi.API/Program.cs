@@ -15,6 +15,16 @@ builder.Services.AddHttpClient<IApifyTikTokPostsClient, ApifyFacebookPostsClient
 {
     client.Timeout = TimeSpan.FromMinutes(5);
 });
+builder.Services.AddHttpClient<FacebookNativeScheduleOperatorVerifier>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.MaxResponseContentBufferSize = 16_384;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false,
+    UseProxy = false
+}).RemoveAllLoggers();
 builder.Services.AddHttpClient("FacebookNativeScheduling", client =>
 {
     client.Timeout = TimeSpan.FromMinutes(10);

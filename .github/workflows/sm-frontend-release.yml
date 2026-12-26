@@ -31,9 +31,12 @@ jobs:
       - name: Build and test real schedule storage on PostgreSQL
         env:
           ASPNETCORE_URLS: http://127.0.0.1:5079
+          ASPNETCORE_ENVIRONMENT: Testing
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Database=schedule_test;Username=schedule_test;Password=fixture_only
           FacebookWebhook__AppSecret: fixture-webhook-only
           FacebookNativeScheduling__WorkerEnabled: "false"
+          FacebookNativeScheduling__UseLoopbackIdentityFixture: "true"
+          FacebookNativeScheduling__OperatorUserIds: native-fixture-operator
           PGHOST: 127.0.0.1
           PGUSER: schedule_test
           PGPASSWORD: fixture_only

@@ -64,6 +64,12 @@ const FACEBOOK_SCHEDULE_BATCH_LIMIT = 100;
 const FACEBOOK_MIN_LEAD_MS = 10 * 60 * 1000;
 const FACEBOOK_MAX_LEAD_MS = 29 * 24 * 60 * 60 * 1000;
 
+interface FacebookScheduleConfirmation {
+  scope: string;
+  jobs: UploadJob[];
+  outsideWindow: number;
+}
+
 interface FacebookScheduleResult {
   id: number;
   status: "pending" | "scheduled" | "rejected";
@@ -82,6 +88,8 @@ export default function QueuePage() {
   const [jobs, setJobs] = useState<UploadJob[]>([]);
   const [loadedLedgerScope, setLoadedLedgerScope] = useState("");
   const [isSendingToFacebook, setIsSendingToFacebook] = useState(false);
+  const [facebookConfirmation, setFacebookConfirmation] = useState<FacebookScheduleConfirmation | null>(null);
+  const facebookConfirmationDialog = useRef<HTMLDialogElement>(null);
   const [facebookScheduleMessage, setFacebookScheduleMessage] = useState("");
   const [facebookScheduleIssues, setFacebookScheduleIssues] = useState<FacebookScheduleResult[]>([]);
   const facebookSendBusy = useRef(false);
@@ -366,19 +374,64 @@ export default function QueuePage() {
     || isLoading || isSubmitting || isSendingToFacebook || isSavingPage || isDeletingAllVideos || deletingJobId !== null
     || startingJobId !== null || pausingJobId !== null || isSavingAllStories || storySavingJobId !== null;
 
-  async function handleSendToFacebook(candidates: UploadJob[], bulk = false) {
-    if (facebookSendDisabled || facebookSendBusy.current || !schedulePageToken) return;
+  useEffect(() => {
+    const dialog = facebookConfirmationDialog.current;
+    if (facebookConfirmation && dialog && !dialog.open) dialog.showModal();
+  }, [facebookConfirmation]);
+
+  function openFacebookConfirmation(candidates: UploadJob[], bulk = false) {
+    if (facebookSendDisabled || facebookSendBusy.current || facebookConfirmation) return;
     const eligible = candidates.filter((job) => canSendToFacebook(job));
     if (!eligible.length) return;
-    const prompt = eligible.length === 1
-      ? "Send Reel #" + eligible[0].id + " to Facebook for " + formatDateTime(eligible[0].scheduledFor) + "?"
-      : "Send " + eligible.length + " eligible Reels to Facebook at their current scheduled times?";
     const outsideWindow = bulk ? visibleJobs.filter((job) =>
       job.status === "Queued" && !isManagedByFacebookSchedule(job) && !isInFacebookScheduleWindow(job)).length : 0;
-    const untouched = outsideWindow
-      ? "\n" + outsideWindow + (outsideWindow === 1 ? " job stays" : " jobs stay") + " queued with unchanged dates outside Facebook’s window."
-      : "";
-    if (!window.confirm(prompt + untouched + "\n\nFacebook will schedule the Reels, not publish them now. Stories, if enabled, still publish separately at the scheduled time.")) return;
+    setFacebookConfirmation({ scope: scheduleStorageKey, jobs: eligible, outsideWindow });
+  }
+
+  function clearFacebookConfirmation() {
+    facebookConfirmationDialog.current?.querySelector("form")?.reset();
+    setFacebookConfirmation(null);
+  }
+
+  function closeFacebookConfirmation() {
+    facebookConfirmationDialog.current?.close();
+    clearFacebookConfirmation();
+  }
+
+  async function handleSendToFacebook(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const confirmation = facebookConfirmation;
+    if (!confirmation || facebookSendDisabled || facebookSendBusy.current || !schedulePageToken) {
+      closeFacebookConfirmation();
+      return;
+    }
+
+    const currentById = new Map(visibleJobs.map((job) => [job.id, job]));
+    const eligible = confirmation.jobs.filter((original) => {
+      const job = currentById.get(original.id);
+      return job && job.scheduledFor === original.scheduledFor && canSendToFacebook(job);
+    });
+    if (confirmation.scope !== scheduleStorageKey || eligible.length !== confirmation.jobs.length) {
+      closeFacebookConfirmation();
+      setFacebookScheduleMessage("The queue changed. Review the current jobs and confirm the send again.");
+      return;
+    }
+    const { protocol, hostname } = window.location;
+    if (protocol !== "https:" && !(protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname))) {
+      closeFacebookConfirmation();
+      setFacebookScheduleMessage("Open Post-Infra over HTTPS to confirm Facebook scheduling.");
+      return;
+    }
+
+    const fields = new FormData(event.currentTarget);
+    const operatorEmail = String(fields.get("operatorEmail") ?? "").trim();
+    let operatorPassword = String(fields.get("operatorPassword") ?? "");
+    fields.delete("operatorPassword");
+    closeFacebookConfirmation();
+    if (!operatorEmail || !operatorPassword) {
+      setFacebookScheduleMessage("Enter your Post-Infra email and password to confirm the send.");
+      return;
+    }
 
     facebookSendBusy.current = true;
     ++jobsRequestSequence.current;
@@ -392,12 +445,18 @@ export default function QueuePage() {
         const batch = eligible.slice(offset, offset + FACEBOOK_SCHEDULE_BATCH_LIMIT);
         const response = await fetch("/api/smapi/FacebookReelUploads/facebook-schedule", {
           method: "POST",
+          cache: "no-store",
+          redirect: "error",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + schedulePageToken },
-          body: JSON.stringify({ userId: scheduleOwner, pageId: routePageId, jobIds: batch.map((job) => job.id) }),
+          body: JSON.stringify({ userId: scheduleOwner, pageId: routePageId, jobIds: batch.map((job) => job.id), operatorEmail, operatorPassword }),
         });
         const data = await response.json().catch(() => null) as { results?: unknown; message?: string } | null;
         if (!response.ok || !Array.isArray(data?.results)) {
-          setFacebookScheduleMessage(data?.message || "The request result could not be confirmed. Check the updated job statuses before retrying.");
+          setFacebookScheduleMessage(response.status === 403
+            ? "Post-Infra could not verify an authorized operator. No jobs from this request were sent."
+            : response.status === 503
+              ? "Operator verification is temporarily unavailable. No jobs from this request were sent."
+              : data?.message || "The request result could not be confirmed. Check the updated job statuses before retrying.");
           interrupted = true;
           break;
         }
@@ -419,6 +478,7 @@ export default function QueuePage() {
       interrupted = true;
       setFacebookScheduleMessage("The request was interrupted. Check the updated job statuses before retrying.");
     } finally {
+      operatorPassword = "";
       const scheduled = results.filter((item) => item.status === "scheduled").length;
       const pending = results.filter((item) => item.status === "pending").length;
       const rejected = results.filter((item) => item.status === "rejected");
@@ -980,12 +1040,35 @@ export default function QueuePage() {
             <button type="button" className="sm-q-button sm-ql-send-bulk"
               disabled={facebookSendDisabled || facebookScheduleCandidates.length === 0}
               title="Schedule eligible queued Reels on Facebook at their existing times"
-              onClick={() => void handleSendToFacebook(facebookScheduleCandidates, true)}>
+              onClick={() => openFacebookConfirmation(facebookScheduleCandidates, true)}>
               <QueueLedgerIcon kind="send" />
               {isSendingToFacebook ? "Sending to Facebook…" : "Send to Facebook (" + facebookScheduleCandidates.length + ")"}
             </button>
           </div>
         </div>
+        <dialog ref={facebookConfirmationDialog} className="sm-ql-send-dialog" aria-labelledby="sm-ql-send-title"
+          aria-describedby="sm-ql-send-description" onClose={clearFacebookConfirmation}
+          onCancel={(event) => { event.preventDefault(); closeFacebookConfirmation(); }}>
+          {facebookConfirmation && <form method="dialog" className="sm-ql-send-form" onSubmit={(event) => void handleSendToFacebook(event)}>
+            <h3 id="sm-ql-send-title">Confirm send to Facebook</h3>
+            <div className="sm-ql-send-description" id="sm-ql-send-description">
+              <p>{facebookConfirmation.jobs.length === 1
+                ? "Schedule Reel #" + facebookConfirmation.jobs[0].id + " on Facebook for " + formatDateTime(facebookConfirmation.jobs[0].scheduledFor) + "."
+                : "Schedule " + facebookConfirmation.jobs.length + " eligible Reels on Facebook at their existing times."}</p>
+              {facebookConfirmation.outsideWindow > 0 && <p>{facebookConfirmation.outsideWindow}
+                {facebookConfirmation.outsideWindow === 1 ? " job stays" : " jobs stay"} queued with unchanged dates outside Facebook&apos;s window.</p>}
+              <p>Nothing publishes now. Stories, if enabled, still publish separately at the scheduled time.</p>
+            </div>
+            <label htmlFor="sm-ql-operator-email">Post-Infra account email</label>
+            <input id="sm-ql-operator-email" name="operatorEmail" type="email" autoComplete="username" maxLength={254} required />
+            <label htmlFor="sm-ql-operator-password">Post-Infra account password</label>
+            <input id="sm-ql-operator-password" name="operatorPassword" type="password" autoComplete="current-password" maxLength={1024} required />
+            <div className="sm-ql-send-form-actions">
+              <button type="button" className="sm-q-button" onClick={closeFacebookConfirmation}>Cancel</button>
+              <button type="submit" className="sm-q-button sm-q-primary">Confirm send</button>
+            </div>
+          </form>}
+        </dialog>
         {facebookScheduleMessage && <div className="sm-ql-send-result" role="status">
           <p>{facebookScheduleMessage}</p>
           {facebookScheduleIssues.length > 0 && <ul>{facebookScheduleIssues.map((item) => (
@@ -1037,7 +1120,7 @@ export default function QueuePage() {
                 {canSendToFacebook(job) && (
                   <button type="button" className="sm-q-button sm-ql-icon-button sm-ql-send-icon"
                     disabled={facebookSendDisabled}
-                    onClick={() => void handleSendToFacebook([job])}
+                    onClick={() => openFacebookConfirmation([job])}
                     aria-label={"Send to Facebook for job #" + job.id} title="Send to Facebook at scheduled time">
                     <QueueLedgerIcon kind="send" />
                   </button>

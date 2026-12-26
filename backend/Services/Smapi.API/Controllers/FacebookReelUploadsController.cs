@@ -64,12 +64,25 @@ namespace Smapi.API.Controllers
         }
 
         [HttpPost("facebook-schedule")]
+        [RequestSizeLimit(20_480)]
         public async Task<IActionResult> ScheduleOnFacebook(
-            [FromBody] ScheduleFacebookReelsRequest request, CancellationToken cancellationToken)
+            [FromBody] ScheduleFacebookReelsRequest request,
+            [FromServices] FacebookNativeScheduleOperatorVerifier verifier,
+            CancellationToken cancellationToken)
         {
             var page = await GetSchedulePageAsync(request.UserId, request.PageId, cancellationToken);
             if (page is null) return NotFound();
             Response.Headers.CacheControl = "no-store";
+            var approval = await verifier.VerifyAsync(request.OperatorEmail, request.OperatorPassword, cancellationToken);
+            if (approval == FacebookOperatorVerification.Throttled)
+            {
+                Response.Headers.RetryAfter = "60";
+                return StatusCode(429, new { message = "Too many scheduling verification attempts. Try again in a minute." });
+            }
+            if (approval == FacebookOperatorVerification.Unavailable)
+                return StatusCode(503, new { message = "Account verification is temporarily unavailable. Please try again." });
+            if (approval != FacebookOperatorVerification.Approved)
+                return StatusCode(403, new { message = "This account could not be authorized for Facebook scheduling." });
 
             var ids = request.JobIds.Distinct().ToArray();
             await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);

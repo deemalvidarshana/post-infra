@@ -1,5 +1,8 @@
 """Exercise the isolated Next/API schedule contract without sending any real posts."""
 import json
+import base64
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 import hmac
 import time
 import os
@@ -174,12 +177,50 @@ with urlopen(webhooks + "/settings/schedule-test-user/page-b", timeout=10) as re
     assert json.load(response)["autoLikeAfterReply"] is False
 print("Like preference is opt-in, per Page, and compatible with older clients.")
 
+# Real backend route and database, with a loopback-only Identity fixture and no Meta egress.
+assert os.environ.get("ASPNETCORE_ENVIRONMENT") == "Testing"
+assert os.environ.get("FacebookNativeScheduling__UseLoopbackIdentityFixture", "").lower() == "true"
+assert os.environ.get("FacebookNativeScheduling__OperatorUserIds") == "native-fixture-operator"
+identity_calls = []
+class FixtureIdentity(BaseHTTPRequestHandler):
+    def do_POST(self):
+        assert self.path == "/api/Auth/login"
+        assert self.headers.get("Authorization") is None
+        assert self.headers.get("Cookie") is None
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        identity_calls.append(payload["email"])
+        if payload["password"] != "fixture-password":
+            self.reply(401, {"success": False})
+            return
+        nameid = ("native-fixture-operator" if payload["email"] == "operator@example.invalid"
+                  else "native-fixture-unlisted")
+        claim = base64.urlsafe_b64encode(json.dumps({"nameid": nameid}).encode()).decode().rstrip("=")
+        self.reply(200, {"success": True, "token": "fixture." + claim + ".fixture"})
+
+    def reply(self, code, response):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(response).encode())
+
+    def log_message(self, format, *args):
+        pass
+
+identity_server = ThreadingHTTPServer(("127.0.0.1", 5080), FixtureIdentity)
+Thread(target=identity_server.serve_forever, daemon=True).start()
+
 # API protection without egress: the normal row is years in the future, and the
 # Facebook-managed fixture has no next check, so the worker will not send it.
 normal_id = sql('SELECT "Id" FROM "FacebookReelUploadJobs" LIMIT 1')
-native = {"userId": OWNER, "pageId": PAGE, "jobIds": [int(normal_id)]}
+native = {"userId": OWNER, "pageId": PAGE, "jobIds": [int(normal_id)],
+          "operatorEmail": "operator@example.invalid", "operatorPassword": "fixture-password"}
+assert call("/facebook-schedule", "POST", {key: value for key, value in native.items()
+                                          if key != "operatorPassword"})[0] == 400
 assert call("/facebook-schedule", "POST", native, token=None)[0] == 404
 assert call("/facebook-schedule", "POST", native, token="fixture-other-token")[0] == 404
+assert not identity_calls  # Page mismatch is rejected before password checks.
+assert call("/facebook-schedule", "POST", {**native, "operatorPassword": "wrong"})[0] == 403
+assert call("/facebook-schedule", "POST", {**native, "operatorEmail": "unlisted@example.invalid"})[0] == 403
 status, rejected = call("/facebook-schedule", "POST", native)
 assert status == 202 and rejected["results"][0]["status"] == "rejected", (status, rejected)
 # Valid plus far-future in one request. Keep native dispatch disabled in this fixture.
@@ -221,3 +262,6 @@ except HTTPError as error:
     assert error.code == 409, error.code
 assert (Path(os.environ["LocalStorage__RootPath"]) / "schedule-fixture.mp4").exists()
 print("Native scheduling API: authorization, 29-day window, duplicate handoff, old mutations, and shared storage guards passed.")
+assert identity_calls.count("operator@example.invalid") >= 4
+identity_server.shutdown()
+identity_server.server_close()
