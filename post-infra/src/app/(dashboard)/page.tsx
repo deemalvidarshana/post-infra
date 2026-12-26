@@ -174,7 +174,6 @@ export default function Dashboard() {
               <Signal label="OS" value={metrics.operatingSystem || "Unknown"} />
               <Signal label="Architecture" value={metrics.architecture || "Unknown"} />
               <Signal label="Processes" value={String(metrics.processCount)} />
-              <Signal label="Root filesystem" value={metrics.disk.fileSystem || "Unknown"} />
               <Signal label="Last updated" value={formatDateTime(metrics.capturedAtUtc)} detail={"Refreshes every " + POLL_INTERVAL_MS / 1000 + "s"} />
             </dl>
             {!networkRate && <p className="sm-vps-note">Traffic rates need two consecutive samples.</p>}
