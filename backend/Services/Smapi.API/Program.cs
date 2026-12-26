@@ -15,6 +15,10 @@ builder.Services.AddHttpClient<IApifyTikTokPostsClient, ApifyFacebookPostsClient
 {
     client.Timeout = TimeSpan.FromMinutes(5);
 });
+builder.Services.AddHttpClient("FacebookNativeScheduling", client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(10);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<IFacebookReelsPublisher, FacebookReelsPublisher>(client =>
 {
     client.Timeout = TimeSpan.FromMinutes(10);

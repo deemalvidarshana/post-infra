@@ -2,6 +2,20 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Smapi.API.Models.DTOs
 {
+    public class ScheduleFacebookReelsRequest
+    {
+        [Required, MaxLength(128)]
+        public string UserId { get; set; } = string.Empty;
+
+        [Required, MaxLength(128)]
+        public string PageId { get; set; } = string.Empty;
+
+        [Required, MinLength(1), MaxLength(100)]
+        public int[] JobIds { get; set; } = Array.Empty<int>();
+    }
+
+    public record FacebookScheduleJobResult(int Id, string Status, string Message);
+
     public class CreateFacebookReelUploadJobRequest
     {
         [Required]
@@ -136,6 +150,10 @@ namespace Smapi.API.Models.DTOs
         public string? S3Key { get; set; }
 
         public string GraphApiVersion { get; set; } = string.Empty;
+
+        public string? FacebookScheduleStatus { get; set; }
+
+        public string? FacebookScheduleMessage { get; set; }
 
         public string? FacebookVideoId { get; set; }
 

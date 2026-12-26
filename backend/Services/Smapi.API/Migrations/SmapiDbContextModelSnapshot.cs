@@ -496,6 +496,18 @@ namespace Smapi.API.Migrations
                     b.Property<int?>("FacebookPostUrlId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("FacebookScheduleCheckAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FacebookScheduleMessage")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("FacebookScheduleStatus")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("FacebookStoryId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -547,6 +559,7 @@ namespace Smapi.API.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -575,6 +588,8 @@ namespace Smapi.API.Migrations
                     b.HasIndex("FacebookPostUrlId");
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("FacebookScheduleStatus", "FacebookScheduleCheckAt");
 
                     b.HasIndex("UserId", "CreatedAt");
 

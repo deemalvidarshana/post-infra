@@ -86,31 +86,43 @@ namespace Smapi.API.Controllers
                 return BadRequest(new { success = false, message = "The storage root folder cannot be deleted from the UI." });
             }
 
-            var deletedKeys = new List<string>();
-            var deletedKind = "file";
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
+            var fileExists = System.IO.File.Exists(resolved.AbsolutePath);
+            var directoryExists = Directory.Exists(resolved.AbsolutePath);
+            if (!fileExists && !directoryExists)
+                return NotFound(new { success = false, message = "Storage item was not found. It may already have been deleted." });
 
-            if (System.IO.File.Exists(resolved.AbsolutePath))
+            var normalized = resolved.RelativePath.Replace('\\', '/').TrimEnd('/');
+            var protectedKeys = await _context.FacebookReelUploadJobs.AsNoTracking()
+                .Where(job => job.Status == FacebookReelUploadJobStatus.FacebookManaged && job.S3Key != null)
+                .Select(job => job.S3Key!)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            if (protectedKeys.Select(key => key.Replace('\\', '/')).Any(key =>
+                key.Equals(normalized, StringComparison.OrdinalIgnoreCase)
+                || (directoryExists && key.StartsWith(normalized + "/", StringComparison.OrdinalIgnoreCase))))
+                return Conflict(new { message = "This item contains a video still needed by Facebook scheduling." });
+
+            var deletedKeys = new List<string>();
+            var deletedKind = fileExists ? "file" : "folder";
+            if (fileExists)
             {
                 deletedKeys.Add(resolved.RelativePath);
                 System.IO.File.Delete(resolved.AbsolutePath);
             }
-            else if (Directory.Exists(resolved.AbsolutePath))
-            {
-                deletedKind = "folder";
-                deletedKeys.AddRange(Directory
-                    .EnumerateFiles(resolved.AbsolutePath, "*", SearchOption.AllDirectories)
-                    .Select(file => ToStorageKey(file)));
-
-                Directory.Delete(resolved.AbsolutePath, recursive: true);
-            }
             else
             {
-                return NotFound(new { success = false, message = "Storage item was not found. It may already have been deleted." });
+                deletedKeys.AddRange(Directory.EnumerateFiles(resolved.AbsolutePath, "*", SearchOption.AllDirectories)
+                    .Select(file => ToStorageKey(file)));
+                Directory.Delete(resolved.AbsolutePath, recursive: true);
             }
 
             var affectedPostCount = await MarkSourcePostsAsMissingAsync(deletedKeys, cancellationToken);
             var affectedJobCount = await MarkUploadJobsAsMissingAsync(deletedKeys, cancellationToken);
 
+            await transaction.CommitAsync(cancellationToken);
             return Ok(new
             {
                 success = true,

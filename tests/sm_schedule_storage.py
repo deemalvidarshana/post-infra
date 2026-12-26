@@ -173,3 +173,51 @@ with urlopen(settings_url, timeout=10) as response:
 with urlopen(webhooks + "/settings/schedule-test-user/page-b", timeout=10) as response:
     assert json.load(response)["autoLikeAfterReply"] is False
 print("Like preference is opt-in, per Page, and compatible with older clients.")
+
+# API protection without egress: the normal row is years in the future, and the
+# Facebook-managed fixture has no next check, so the worker will not send it.
+normal_id = sql('SELECT "Id" FROM "FacebookReelUploadJobs" LIMIT 1')
+native = {"userId": OWNER, "pageId": PAGE, "jobIds": [int(normal_id)]}
+assert call("/facebook-schedule", "POST", native, token=None)[0] == 404
+assert call("/facebook-schedule", "POST", native, token="fixture-other-token")[0] == 404
+status, rejected = call("/facebook-schedule", "POST", native)
+assert status == 202 and rejected["results"][0]["status"] == "rejected", (status, rejected)
+# Valid plus far-future in one request. Keep native dispatch disabled in this fixture.
+assert os.environ.get("FacebookNativeScheduling__WorkerEnabled", "").lower() == "false"
+(Path(os.environ["LocalStorage__RootPath"]) / "native-fixture.mp4").write_bytes(b"fixture")
+valid_id = sql('''
+INSERT INTO "FacebookReelUploadJobs"
+    ("UserId","PageId","VideoSourceUrl","Status","GraphApiVersion","PublishAsStory",
+     "Attempts","ScheduledFor","CreatedAt","UpdatedAt","S3Key")
+VALUES ('schedule-test-user','page-a','https://example.invalid/native-valid','Queued','v24.0',false,0,
+        date_trunc('second',now())+interval '5 days',now(),now(),'native-fixture.mp4') RETURNING "Id";
+''')
+due = sql('SELECT "ScheduledFor" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + valid_id)
+status, mixed = call("/facebook-schedule", "POST", {**native, "jobIds": [int(normal_id), int(valid_id)]})
+assert status == 202 and [row["status"] for row in mixed["results"]] == ["rejected", "pending"], (status, mixed)
+assert sql('SELECT "ScheduledFor" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + valid_id) == due
+assert sql('SELECT "Status" FROM "FacebookReelUploadJobs" WHERE "Id" = ' + normal_id) == "Queued"
+managed_id = sql("""
+INSERT INTO "FacebookReelUploadJobs"
+    ("UserId","PageId","VideoSourceUrl","Status","GraphApiVersion","PublishAsStory",
+     "Attempts","ScheduledFor","CreatedAt","UpdatedAt","S3Key","FacebookScheduleStatus")
+VALUES ('schedule-test-user','page-a','https://example.invalid/native','FacebookManaged','v24.0',true,0,
+        now()+interval '20 days',now(),now(),'schedule-fixture.mp4','scheduled') RETURNING "Id";
+""")
+status, repeat = call("/facebook-schedule", "POST", {**native, "jobIds": [int(managed_id), int(managed_id)]})
+assert status == 202 and [row["status"] for row in repeat["results"]] == ["scheduled"]
+assert call(f"/{managed_id}/retry", "POST")[0] == 409
+assert call(f"/{managed_id}/pause", "POST")[0] == 409
+assert call(f"/{managed_id}/resume", "POST", {"scheduledFor": "2090-01-02T08:00:00Z"})[0] == 409
+assert call(f"/{managed_id}/story", "PATCH", {"publishAsStory": False})[0] == 409
+assert call(f"/{managed_id}", "DELETE")[0] == 409
+assert call(f"/{normal_id}", "DELETE")[0] == 409  # Shares the still-needed file.
+status, jobs = call(f"/{OWNER}?pageId={PAGE}")
+assert status == 200 and any(j["id"] == int(managed_id) and j["facebookScheduleStatus"] == "scheduled" for j in jobs)
+try:
+    urlopen(Request("http://127.0.0.1:5079/api/StorageBrowser/entry?path=schedule-fixture.mp4", method="DELETE"), timeout=10)
+    raise AssertionError("The storage deletion should be blocked")
+except HTTPError as error:
+    assert error.code == 409, error.code
+assert (Path(os.environ["LocalStorage__RootPath"]) / "schedule-fixture.mp4").exists()
+print("Native scheduling API: authorization, 29-day window, duplicate handoff, old mutations, and shared storage guards passed.")

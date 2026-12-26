@@ -63,6 +63,91 @@ namespace Smapi.API.Controllers
             return Ok(jobs);
         }
 
+        [HttpPost("facebook-schedule")]
+        public async Task<IActionResult> ScheduleOnFacebook(
+            [FromBody] ScheduleFacebookReelsRequest request, CancellationToken cancellationToken)
+        {
+            var page = await GetSchedulePageAsync(request.UserId, request.PageId, cancellationToken);
+            if (page is null) return NotFound();
+            Response.Headers.CacheControl = "no-store";
+
+            var ids = request.JobIds.Distinct().ToArray();
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
+            var jobs = await _context.FacebookReelUploadJobs.AsNoTracking()
+                .Where(job => ids.Contains(job.Id) && job.UserId == page.UserId && job.PageId == page.PageId)
+                .ToDictionaryAsync(job => job.Id, cancellationToken);
+            var results = new List<FacebookScheduleJobResult>();
+            foreach (var id in ids)
+            {
+                if (!jobs.TryGetValue(id, out var job))
+                {
+                    results.Add(new(id, "rejected", "Queue job not found on this Facebook Page."));
+                    continue;
+                }
+                if (job.Status == FacebookReelUploadJobStatus.FacebookManaged)
+                {
+                    var result = job.FacebookScheduleStatus switch
+                    {
+                        FacebookNativeSchedule.Scheduled => new FacebookScheduleJobResult(id, "scheduled", "Already scheduled on Facebook."),
+                        FacebookNativeSchedule.Review => new FacebookScheduleJobResult(id, "rejected", "Check this job in Meta before retrying."),
+                        _ => new FacebookScheduleJobResult(id, "pending", "Already being sent or checked.")
+                    };
+                    results.Add(result);
+                    continue;
+                }
+
+                var now = DateTime.UtcNow;
+                if (job.Status != FacebookReelUploadJobStatus.Queued || job.FacebookScheduleStatus is not null
+                    || job.FacebookVideoId is not null || job.FacebookPostId is not null
+                    || job.ScheduledFor is not { } due || !FacebookNativeSchedule.IsInWindow(due, now))
+                {
+                    results.Add(new(id, "rejected", "Only unsent queued Reels scheduled more than 10 minutes and up to 29 days ahead are eligible."));
+                    continue;
+                }
+                if (!HasExistingLocalDownload(job.S3Key))
+                {
+                    results.Add(new(id, "rejected", "The local video is missing."));
+                    continue;
+                }
+                // Count known scheduled/published app jobs conservatively across the Page.
+                // External Page activity is not visible to this local admission check.
+                var earliest = due.AddHours(-24);
+                var latest = due.AddHours(24);
+                var nearby = await _context.FacebookReelUploadJobs.AsNoTracking().CountAsync(item =>
+                    item.PageId == page.PageId && item.Id != id
+                    && ((item.Status != FacebookReelUploadJobStatus.Published
+                         && item.Status != FacebookReelUploadJobStatus.Failed
+                         && item.Status != FacebookReelUploadJobStatus.Paused
+                         && item.ScheduledFor > earliest && item.ScheduledFor < latest)
+                        || (item.Status == FacebookReelUploadJobStatus.Published
+                            && item.CompletedAt > earliest && item.CompletedAt < latest)), cancellationToken);
+                if (nearby >= 30)
+                {
+                    results.Add(new(id, "rejected", "Too many Page Reels are already planned around that time."));
+                    continue;
+                }
+
+                // Pin before any network call so even an old worker will not publish this job locally.
+                var claimed = await _context.FacebookReelUploadJobs.Where(item =>
+                    item.Id == id && item.UserId == page.UserId && item.PageId == page.PageId
+                    && item.Status == FacebookReelUploadJobStatus.Queued && item.FacebookScheduleStatus == null
+                    && item.ScheduledFor == due && item.S3Key == job.S3Key && item.UpdatedAt == job.UpdatedAt
+                    && item.FacebookVideoId == null && item.FacebookPostId == null)
+                    .ExecuteUpdateAsync(set => set
+                        .SetProperty(item => item.Status, FacebookReelUploadJobStatus.FacebookManaged)
+                        .SetProperty(item => item.FacebookScheduleStatus, FacebookNativeSchedule.Pending)
+                        .SetProperty(item => item.FacebookScheduleMessage, "Waiting to send to Facebook.")
+                        .SetProperty(item => item.FacebookScheduleCheckAt, now)
+                        .SetProperty(item => item.UpdatedAt, now), cancellationToken);
+                results.Add(claimed == 1 ? new(id, "pending", "Waiting to send to Facebook.")
+                    : new(id, "rejected", "This job changed; refresh the queue and try again."));
+            }
+            await transaction.CommitAsync(cancellationToken);
+            return Accepted(new { results });
+        }
+
         [HttpPost("{id}/retry")]
         public async Task<IActionResult> RetryJob(int id, CancellationToken cancellationToken)
         {
@@ -71,6 +156,9 @@ namespace Smapi.API.Controllers
             {
                 return NotFound(new { success = false, message = "Upload job not found." });
             }
+
+            if (job.Status == FacebookReelUploadJobStatus.FacebookManaged)
+                return Conflict(new { message = "This Reel is managed by Facebook. Check it on Meta first." });
 
             if (job.Status == FacebookReelUploadJobStatus.Published)
             {
@@ -96,6 +184,10 @@ namespace Smapi.API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteJob(int id, CancellationToken cancellationToken)
         {
+            await using var storageTransaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
+
             var job = await _context.FacebookReelUploadJobs
                 .Include(item => item.FacebookPostUrl)
                 .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
@@ -125,10 +217,18 @@ namespace Smapi.API.Controllers
                 _context.FacebookReelUploadJobs.Remove(job);
             }
 
-            var deletedFileCount = DeleteLocalFiles(
-                linkedJobs.Select(item => item.S3Key).Concat(new[] { job.FacebookPostUrl?.S3Key }));
+            if (linkedJobs.Any(item => item.Status == FacebookReelUploadJobStatus.FacebookManaged))
+                return Conflict(new { message = "An affected Reel is still managed by Facebook." });
+
+            var keys = linkedJobs.Select(item => item.S3Key).Concat(new[] { job.FacebookPostUrl?.S3Key }).ToArray();
+            if (await _context.FacebookReelUploadJobs.AnyAsync(item =>
+                item.Status == FacebookReelUploadJobStatus.FacebookManaged
+                && item.S3Key != null && keys.Contains(item.S3Key), cancellationToken))
+                return Conflict(new { message = "A local file is still needed by a Facebook-managed Reel." });
 
             await _context.SaveChangesAsync(cancellationToken);
+            var deletedFileCount = DeleteLocalFiles(keys);
+            await storageTransaction.CommitAsync(cancellationToken);
 
             return Ok(new
             {
@@ -144,6 +244,10 @@ namespace Smapi.API.Controllers
             [FromQuery] string? platform,
             CancellationToken cancellationToken)
         {
+            await using var storageTransaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
+
             userId = userId.Trim();
             pageId = pageId.Trim();
             var normalizedPlatform = NormalizeSourcePlatform(platform);
@@ -186,11 +290,20 @@ namespace Smapi.API.Controllers
                 });
             }
 
-            var deletedFileCount = DeleteLocalFiles(posts.Select(post => post.S3Key).Concat(linkedJobs.Select(job => job.S3Key)));
+            if (linkedJobs.Any(item => item.Status == FacebookReelUploadJobStatus.FacebookManaged))
+                return Conflict(new { message = "An affected Reel is still managed by Facebook." });
 
+            var keys = posts.Select(post => post.S3Key).Concat(linkedJobs.Select(job => job.S3Key)).ToArray();
             _context.FacebookReelUploadJobs.RemoveRange(linkedJobs);
             _context.FacebookPostUrls.RemoveRange(posts);
+            if (await _context.FacebookReelUploadJobs.AnyAsync(item =>
+                item.Status == FacebookReelUploadJobStatus.FacebookManaged
+                && item.S3Key != null && keys.Contains(item.S3Key), cancellationToken))
+                return Conflict(new { message = "A local file is still needed by a Facebook-managed Reel." });
+
             await _context.SaveChangesAsync(cancellationToken);
+            var deletedFileCount = DeleteLocalFiles(keys);
+            await storageTransaction.CommitAsync(cancellationToken);
 
             return Ok(new
             {
@@ -210,6 +323,9 @@ namespace Smapi.API.Controllers
             {
                 return NotFound(new { success = false, message = "Upload job not found." });
             }
+
+            if (job.Status == FacebookReelUploadJobStatus.FacebookManaged)
+                return Conflict(new { message = "This Reel is managed by Facebook. Check it on Meta first." });
 
             if (job.Status != FacebookReelUploadJobStatus.Queued)
             {
@@ -240,6 +356,9 @@ namespace Smapi.API.Controllers
             {
                 return NotFound(new { success = false, message = "Upload job not found." });
             }
+
+            if (job.Status == FacebookReelUploadJobStatus.FacebookManaged)
+                return Conflict(new { message = "This Reel is managed by Facebook. Check it on Meta first." });
 
             if (job.Status != FacebookReelUploadJobStatus.Paused)
             {
@@ -279,6 +398,9 @@ namespace Smapi.API.Controllers
             {
                 return NotFound(new { success = false, message = "Upload job not found." });
             }
+
+            if (job.Status == FacebookReelUploadJobStatus.FacebookManaged)
+                return Conflict(new { message = "This Reel is managed by Facebook. Check it on Meta first." });
 
             if (job.Status is not (FacebookReelUploadJobStatus.Queued or FacebookReelUploadJobStatus.Paused))
             {
@@ -593,12 +715,13 @@ namespace Smapi.API.Controllers
                     group =>
                     {
                         var primaryJob = group
-                            .OrderByDescending(job => job.Status == FacebookReelUploadJobStatus.Published)
+                            .OrderByDescending(job => job.Status == FacebookReelUploadJobStatus.FacebookManaged)
+                            .ThenByDescending(job => job.Status == FacebookReelUploadJobStatus.Published)
                             .ThenByDescending(job => job.Status == FacebookReelUploadJobStatus.Queued)
                             .ThenByDescending(job => job.UpdatedAt)
                             .First();
 
-                        duplicateExistingJobs.AddRange(group.Where(job => job.Id != primaryJob.Id));
+                        duplicateExistingJobs.AddRange(group.Where(job => job.Id != primaryJob.Id && job.Status != FacebookReelUploadJobStatus.FacebookManaged));
                         return primaryJob;
                     });
 
@@ -741,7 +864,15 @@ namespace Smapi.API.Controllers
                 FacebookPostUrlId = job.FacebookPostUrlId,
                 VideoSourceUrl = job.VideoSourceUrl,
                 Caption = job.Caption,
-                Status = job.Status,
+                Status = job.Status == FacebookReelUploadJobStatus.FacebookManaged
+                    ? FacebookReelUploadJobStatus.Queued : job.Status,
+                FacebookScheduleStatus = job.FacebookScheduleStatus switch
+                {
+                    FacebookNativeSchedule.Sending or FacebookNativeSchedule.Verifying => FacebookNativeSchedule.Pending,
+                    FacebookNativeSchedule.StorySending => FacebookNativeSchedule.Scheduled,
+                    _ => job.FacebookScheduleStatus
+                },
+                FacebookScheduleMessage = job.FacebookScheduleMessage,
                 S3Bucket = job.S3Bucket,
                 S3Region = job.S3Region,
                 S3EndpointUrl = job.S3EndpointUrl,
@@ -875,6 +1006,14 @@ namespace Smapi.API.Controllers
                 .Distinct()
                 .OrderBy(time => time)
                 .ToList();
+        }
+
+        private bool HasExistingLocalDownload(string? key)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return false;
+            try { return System.IO.File.Exists(_storage.GetAbsolutePath(key)); }
+            catch (ArgumentException) { return false; }
+            catch (InvalidOperationException) { return false; }
         }
 
         private bool HasExistingLocalDownload(FacebookPostUrl post)

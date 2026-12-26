@@ -51,6 +51,9 @@ namespace Smapi.API.Data
             {
                 entity.HasIndex(e => new { e.UserId, e.CreatedAt });
                 entity.HasIndex(e => e.Status);
+                entity.HasIndex(e => new { e.FacebookScheduleStatus, e.FacebookScheduleCheckAt });
+                entity.Property(e => e.Status).IsConcurrencyToken();
+                entity.Property(e => e.FacebookScheduleStatus).IsConcurrencyToken();
                 entity.HasOne(e => e.FacebookPostUrl)
                     .WithMany()
                     .HasForeignKey(e => e.FacebookPostUrlId)

@@ -1,8 +1,11 @@
+using System.Globalization;
+using System.Net.Http.Headers;
 using System.Text.Json;
 
 namespace Smapi.API.Services
 {
     public record FacebookReelPublishResult(string VideoId, string? PostId);
+    public record FacebookNativeReelStatus(string? PublishStatus, long? PublishTimeUnix, bool HasError);
     public record FacebookStoryPublishResult(string? StoryId);
 
     public interface IFacebookReelsPublisher
@@ -13,6 +16,18 @@ namespace Smapi.API.Services
             string videoFilePath,
             string? caption,
             string graphApiVersion,
+            CancellationToken cancellationToken);
+
+        Task<FacebookReelPublishResult> ScheduleAsync(
+            string pageId, string pageAccessToken, string videoFilePath, string? caption,
+            string graphApiVersion, DateTime scheduledFor, Func<string, Task> persistVideoId,
+            CancellationToken cancellationToken);
+
+        Task<FacebookNativeReelStatus> GetNativeStatusAsync(
+            string videoId, string pageAccessToken, string graphApiVersion, CancellationToken cancellationToken);
+
+        Task<FacebookStoryPublishResult> PublishNativeStoryAsync(
+            string pageId, string pageAccessToken, string videoFilePath, string graphApiVersion,
             CancellationToken cancellationToken);
 
         Task<FacebookStoryPublishResult> PublishStoryAsync(
@@ -26,11 +41,13 @@ namespace Smapi.API.Services
     public class FacebookReelsPublisher : IFacebookReelsPublisher
     {
         private readonly HttpClient _httpClient;
+        private readonly HttpClient _nativeClient;
         private readonly ILogger<FacebookReelsPublisher> _logger;
 
-        public FacebookReelsPublisher(HttpClient httpClient, ILogger<FacebookReelsPublisher> logger)
+        public FacebookReelsPublisher(HttpClient httpClient, ILogger<FacebookReelsPublisher> logger, IHttpClientFactory clientFactory)
         {
             _httpClient = httpClient;
+            _nativeClient = clientFactory.CreateClient("FacebookNativeScheduling");
             _logger = logger;
         }
 
@@ -42,12 +59,29 @@ namespace Smapi.API.Services
             string graphApiVersion,
             CancellationToken cancellationToken)
         {
+            return await SubmitReelAsync(pageId, pageAccessToken, videoFilePath, caption, graphApiVersion,
+                null, null, cancellationToken);
+        }
+
+        public Task<FacebookReelPublishResult> ScheduleAsync(
+            string pageId, string pageAccessToken, string videoFilePath, string? caption,
+            string graphApiVersion, DateTime scheduledFor, Func<string, Task> persistVideoId,
+            CancellationToken cancellationToken) =>
+            SubmitReelAsync(pageId, pageAccessToken, videoFilePath, caption, graphApiVersion,
+                scheduledFor, persistVideoId, cancellationToken);
+
+        private async Task<FacebookReelPublishResult> SubmitReelAsync(
+            string pageId, string pageAccessToken, string videoFilePath, string? caption,
+            string graphApiVersion, DateTime? scheduledFor, Func<string, Task>? persistVideoId,
+            CancellationToken cancellationToken)
+        {
             if (!File.Exists(videoFilePath))
             {
                 throw new FileNotFoundException("Video file for upload was not found.", videoFilePath);
             }
 
-            var version = NormalizeGraphApiVersion(graphApiVersion);
+            var client = scheduledFor.HasValue ? _nativeClient : _httpClient;
+            var version = scheduledFor.HasValue ? NormalizeNativeVersion(graphApiVersion) : NormalizeGraphApiVersion(graphApiVersion);
             var graphBaseUrl = $"https://graph.facebook.com/{version}";
 
             var startUrl = $"{graphBaseUrl}/{Uri.EscapeDataString(pageId)}/video_reels";
@@ -59,11 +93,12 @@ namespace Smapi.API.Services
                 ["access_token"] = pageAccessToken
             });
 
-            using var startResponse = await _httpClient.PostAsync(startUrl, startContent, cancellationToken);
+            using var startResponse = await client.PostAsync(startUrl, startContent, cancellationToken);
             var startJson = await ReadJsonAsync(startResponse, "Facebook Reel upload start", cancellationToken);
 
             var videoId = GetRequiredString(startJson, "video_id", "Facebook Reel upload start");
             var uploadUrl = GetRequiredString(startJson, "upload_url", "Facebook Reel upload start");
+            if (persistVideoId is not null) ValidateNativeUploadUrl(uploadUrl);
             _logger.LogInformation("Facebook Reel upload started. VideoId: {VideoId}, UploadUrl: {UploadUrl}", videoId, uploadUrl);
 
             var fileInfo = new FileInfo(videoFilePath);
@@ -81,7 +116,7 @@ namespace Smapi.API.Services
             transferRequest.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
 
             _logger.LogInformation("Sending binary transfer request to Facebook...");
-            using var transferResponse = await _httpClient.SendAsync(transferRequest, cancellationToken);
+            using var transferResponse = await client.SendAsync(transferRequest, cancellationToken);
             await EnsureSuccessAsync(transferResponse, "Facebook Reel file transfer", cancellationToken);
             _logger.LogInformation("Binary transfer completed successfully.");
 
@@ -89,7 +124,7 @@ namespace Smapi.API.Services
             {
                 ["upload_phase"] = "finish",
                 ["video_id"] = videoId,
-                ["video_state"] = "PUBLISHED",
+                ["video_state"] = scheduledFor.HasValue ? "SCHEDULED" : "PUBLISHED",
                 ["access_token"] = pageAccessToken
             };
 
@@ -98,9 +133,23 @@ namespace Smapi.API.Services
                 finishFields["description"] = caption;
             }
 
+            if (scheduledFor is { } time)
+            {
+                if (!Models.FacebookNativeSchedule.IsInWindow(time, DateTime.UtcNow))
+                    throw new InvalidOperationException("The Facebook scheduling window closed before upload completed.");
+
+                finishFields["scheduled_publish_time"] = new DateTimeOffset(time).ToUnixTimeSeconds()
+                    .ToString(CultureInfo.InvariantCulture);
+                // Identifiable for safe reconciliation even if Meta accepts finish but response is lost.
+                await persistVideoId!(videoId);
+            }
+
             using var finishContent = new FormUrlEncodedContent(finishFields);
-            using var finishResponse = await _httpClient.PostAsync(startUrl, finishContent, cancellationToken);
-            var finishJson = await ReadJsonAsync(finishResponse, "Facebook Reel publish finish", cancellationToken);
+            using var finishResponse = await client.PostAsync(startUrl, finishContent, cancellationToken);
+            using var finishJson = await ReadJsonAsync(finishResponse, "Facebook Reel publish finish", cancellationToken);
+            if (scheduledFor.HasValue && (!finishJson.RootElement.TryGetProperty("success", out var success)
+                || success.ValueKind != JsonValueKind.True))
+                throw new InvalidOperationException("Facebook did not acknowledge the schedule.");
 
             return new FacebookReelPublishResult(
                 videoId,
@@ -108,19 +157,49 @@ namespace Smapi.API.Services
                     ?? GetOptionalString(finishJson, "id"));
         }
 
-        public async Task<FacebookStoryPublishResult> PublishStoryAsync(
-            string pageId,
-            string pageAccessToken,
-            string videoFilePath,
-            string graphApiVersion,
-            CancellationToken cancellationToken)
+        public async Task<FacebookNativeReelStatus> GetNativeStatusAsync(
+            string videoId, string pageAccessToken, string graphApiVersion, CancellationToken cancellationToken)
         {
+            var version = NormalizeNativeVersion(graphApiVersion);
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                $"https://graph.facebook.com/{version}/{Uri.EscapeDataString(videoId)}?fields=status");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", pageAccessToken);
+            using var response = await _nativeClient.SendAsync(request, cancellationToken);
+            using var document = await ReadJsonAsync(response, "Facebook Reel schedule status", cancellationToken);
+            if (!document.RootElement.TryGetProperty("status", out var status) || status.ValueKind != JsonValueKind.Object)
+                return new(null, null, false);
+
+            var error = GetOptionalString(status, "video_status") is "error" or "expired" or "upload_failed";
+            if (!status.TryGetProperty("publishing_phase", out var phase) || phase.ValueKind != JsonValueKind.Object)
+                return new(null, null, error);
+            var publishStatus = GetOptionalString(phase, "publish_status");
+            var time = GetOptionalString(phase, "publish_time");
+            return new(publishStatus,
+                long.TryParse(time, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp) ? timestamp : null,
+                error || publishStatus == "error" || GetOptionalString(phase, "status") == "error");
+        }
+
+        public Task<FacebookStoryPublishResult> PublishStoryAsync(
+            string pageId, string pageAccessToken, string videoFilePath, string graphApiVersion,
+            CancellationToken cancellationToken) =>
+            PublishStoryCoreAsync(pageId, pageAccessToken, videoFilePath, graphApiVersion, false, cancellationToken);
+
+        public Task<FacebookStoryPublishResult> PublishNativeStoryAsync(
+            string pageId, string pageAccessToken, string videoFilePath, string graphApiVersion,
+            CancellationToken cancellationToken) =>
+            PublishStoryCoreAsync(pageId, pageAccessToken, videoFilePath, graphApiVersion, true, cancellationToken);
+
+        private async Task<FacebookStoryPublishResult> PublishStoryCoreAsync(
+            string pageId, string pageAccessToken, string videoFilePath, string graphApiVersion,
+            bool strict, CancellationToken cancellationToken)
+        {
+            var client = strict ? _nativeClient : _httpClient;
             if (!File.Exists(videoFilePath))
             {
                 throw new FileNotFoundException("Video file for Facebook Page Story upload was not found.", videoFilePath);
             }
 
-            var version = NormalizeGraphApiVersion(graphApiVersion);
+            var version = strict ? NormalizeNativeVersion(graphApiVersion) : NormalizeGraphApiVersion(graphApiVersion);
             var graphBaseUrl = $"https://graph.facebook.com/{version}";
             var storyUrl = $"{graphBaseUrl}/{Uri.EscapeDataString(pageId)}/video_stories";
             _logger.LogInformation("Facebook Page Story upload start. URL: {StoryUrl}", storyUrl);
@@ -131,10 +210,11 @@ namespace Smapi.API.Services
                 ["access_token"] = pageAccessToken
             });
 
-            using var startResponse = await _httpClient.PostAsync(storyUrl, startContent, cancellationToken);
+            using var startResponse = await client.PostAsync(storyUrl, startContent, cancellationToken);
             var startJson = await ReadJsonAsync(startResponse, "Facebook Page Story upload start", cancellationToken);
             var videoId = GetRequiredString(startJson, "video_id", "Facebook Page Story upload start");
             var uploadUrl = GetRequiredString(startJson, "upload_url", "Facebook Page Story upload start");
+            if (strict) ValidateNativeUploadUrl(uploadUrl);
 
             var fileInfo = new FileInfo(videoFilePath);
             await using var fileStream = File.OpenRead(videoFilePath);
@@ -145,7 +225,7 @@ namespace Smapi.API.Services
             transferRequest.Content = new StreamContent(fileStream);
             transferRequest.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
 
-            using var transferResponse = await _httpClient.SendAsync(transferRequest, cancellationToken);
+            using var transferResponse = await client.SendAsync(transferRequest, cancellationToken);
             await EnsureSuccessAsync(transferResponse, "Facebook Page Story file transfer", cancellationToken);
 
             using var finishContent = new FormUrlEncodedContent(new Dictionary<string, string>
@@ -155,13 +235,29 @@ namespace Smapi.API.Services
                 ["access_token"] = pageAccessToken
             });
 
-            using var finishResponse = await _httpClient.PostAsync(storyUrl, finishContent, cancellationToken);
+            using var finishResponse = await client.PostAsync(storyUrl, finishContent, cancellationToken);
             var finishJson = await ReadJsonAsync(finishResponse, "Facebook Page Story publish finish", cancellationToken);
 
             return new FacebookStoryPublishResult(
                 GetOptionalString(finishJson, "post_id")
                     ?? GetOptionalString(finishJson, "id")
                     ?? videoId);
+        }
+
+        private static string NormalizeNativeVersion(string graphApiVersion)
+        {
+            var version = NormalizeGraphApiVersion(graphApiVersion);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^v[0-9]{1,3}\.[0-9]{1,3}$"))
+                throw new InvalidOperationException("Invalid Facebook Graph API version.");
+            return version;
+        }
+
+        private static void ValidateNativeUploadUrl(string uploadUrl)
+        {
+            if (!Uri.TryCreate(uploadUrl, UriKind.Absolute, out var destination)
+                || destination.Scheme != Uri.UriSchemeHttps || destination.Host != "rupload.facebook.com"
+                || !destination.IsDefaultPort || !string.IsNullOrEmpty(destination.UserInfo))
+                throw new InvalidOperationException("Unexpected Facebook video upload destination.");
         }
 
         private static string NormalizeGraphApiVersion(string graphApiVersion)

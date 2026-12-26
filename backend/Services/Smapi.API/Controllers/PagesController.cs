@@ -955,6 +955,10 @@ namespace Smapi.API.Controllers
             [FromQuery] string? pageId,
             CancellationToken cancellationToken)
         {
+            await using var storageTransaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
+
             userId = string.IsNullOrWhiteSpace(userId) ? null : userId.Trim();
             pageId = string.IsNullOrWhiteSpace(pageId) ? null : pageId.Trim();
 
@@ -979,13 +983,24 @@ namespace Smapi.API.Controllers
                 .Where(job => job.FacebookPostUrlId == post.Id)
                 .ToListAsync(cancellationToken);
 
-            var deletedFileCount = DeleteLocalFiles(
-                new[] { post.S3Key }.Concat(linkedJobs.Select(job => job.S3Key)),
-                $"post {id}");
+            if (linkedJobs.Any(item => item.Status == FacebookReelUploadJobStatus.FacebookManaged))
+                return Conflict(new { message = "An affected Reel is still managed by Facebook." });
+
+
 
             _context.FacebookReelUploadJobs.RemoveRange(linkedJobs);
             _context.FacebookPostUrls.Remove(post);
+            var keys = new[] { post.S3Key }.Concat(linkedJobs.Select(job => job.S3Key)).ToArray();
+            if (await _context.FacebookReelUploadJobs.AnyAsync(item =>
+                item.Status == FacebookReelUploadJobStatus.FacebookManaged
+                && item.S3Key != null && keys.Contains(item.S3Key), cancellationToken))
+                return Conflict(new { message = "A local file is still needed by a Facebook-managed Reel." });
+
             await _context.SaveChangesAsync(cancellationToken);
+            var deletedFileCount = DeleteLocalFiles(
+                new[] { post.S3Key }.Concat(linkedJobs.Select(job => job.S3Key)),
+                $"post {id}");
+            await storageTransaction.CommitAsync(cancellationToken);
 
             return Ok(new
             {
@@ -1001,6 +1016,10 @@ namespace Smapi.API.Controllers
             [FromQuery] string? platform,
             CancellationToken cancellationToken)
         {
+            await using var storageTransaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
+
             userId = userId.Trim();
             pageId = pageId.Trim();
             var normalizedPlatform = NormalizeSourcePlatform(platform);
@@ -1024,14 +1043,25 @@ namespace Smapi.API.Controllers
                 .Where(job => job.FacebookPostUrlId.HasValue && postIds.Contains(job.FacebookPostUrlId.Value))
                 .ToListAsync(cancellationToken);
 
-            var deletedFileCount = DeleteLocalFiles(
-                posts.Select(post => post.S3Key).Concat(linkedJobs.Select(job => job.S3Key)),
-                $"bulk page {pageId}");
+            if (linkedJobs.Any(item => item.Status == FacebookReelUploadJobStatus.FacebookManaged))
+                return Conflict(new { message = "An affected Reel is still managed by Facebook." });
+
+
 
             _logger.LogInformation("Removing {Count} post records from database for user {UserId} and page {PageId}", posts.Count, userId, pageId);
             _context.FacebookReelUploadJobs.RemoveRange(linkedJobs);
             _context.FacebookPostUrls.RemoveRange(posts);
+            var keys = posts.Select(post => post.S3Key).Concat(linkedJobs.Select(job => job.S3Key)).ToArray();
+            if (await _context.FacebookReelUploadJobs.AnyAsync(item =>
+                item.Status == FacebookReelUploadJobStatus.FacebookManaged
+                && item.S3Key != null && keys.Contains(item.S3Key), cancellationToken))
+                return Conflict(new { message = "A local file is still needed by a Facebook-managed Reel." });
+
             await _context.SaveChangesAsync(cancellationToken);
+            var deletedFileCount = DeleteLocalFiles(
+                posts.Select(post => post.S3Key).Concat(linkedJobs.Select(job => job.S3Key)),
+                $"bulk page {pageId}");
+            await storageTransaction.CommitAsync(cancellationToken);
 
             return Ok(new
             {

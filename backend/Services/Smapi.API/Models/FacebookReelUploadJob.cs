@@ -10,9 +10,26 @@ namespace Smapi.API.Models
         public const string StoredLocally = "StoredLocally";
         public const string StoredInS3 = "StoredInS3";
         public const string Publishing = "Publishing";
+        public const string FacebookManaged = "FacebookManaged";
         public const string Published = "Published";
         public const string Paused = "Paused";
         public const string Failed = "Failed";
+    }
+
+    public static class FacebookNativeSchedule
+    {
+        public const string Pending = "pending";
+        public const string Sending = "sending";
+        public const string Verifying = "verifying";
+        public const string Scheduled = "scheduled";
+        public const string Review = "needs_review";
+        public const string StorySending = "story_sending";
+        public const int StorageLock = 1264021401;
+
+        public static bool IsInWindow(DateTime value, DateTime now) =>
+            new DateTimeOffset(value).ToUnixTimeSeconds() >
+                new DateTimeOffset(now.AddMinutes(10)).ToUnixTimeSeconds()
+            && value <= now.AddDays(29);
     }
 
     public class FacebookReelUploadJob
@@ -64,6 +81,14 @@ namespace Smapi.API.Models
 
         [MaxLength(128)]
         public string? FacebookPostId { get; set; }
+
+        [MaxLength(32)]
+        public string? FacebookScheduleStatus { get; set; }
+
+        [MaxLength(512)]
+        public string? FacebookScheduleMessage { get; set; }
+
+        public DateTime? FacebookScheduleCheckAt { get; set; }
 
         public bool PublishAsStory { get; set; }
 

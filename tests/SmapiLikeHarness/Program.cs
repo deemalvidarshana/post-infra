@@ -6,6 +6,9 @@ using Smapi.API.Data;
 using Smapi.API.Models;
 using Smapi.API.Services;
 
+await NativeReelProtocol.RunAsync();
+if (args.Contains("--native-reels-only")) return;
+
 var connection = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
     ?? throw new InvalidOperationException("Isolated test DB is required.");
 if (!connection.Contains("Database=schedule_test;") || !connection.StartsWith("Host=127.0.0.1;"))
