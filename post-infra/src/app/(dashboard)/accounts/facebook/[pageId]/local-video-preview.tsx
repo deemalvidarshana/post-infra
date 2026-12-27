@@ -29,7 +29,15 @@ function VideoPreview({ preview, onClose }: { preview: Preview; onClose: () => v
   const [sourceIndex, setSourceIndex] = useState(0);
   const [lookupFailed, setLookupFailed] = useState(false);
   const { lookup, sources } = preview;
-  const source = ready && !lookupFailed ? sources[sourceIndex] : undefined;
+  const playbackSources = sources.flatMap((path) => /\.mp4$/i.test(path)
+    ? [path, path.replace(/\.mp4$/i, ".preview-h264.mp4")]
+    : [path]);
+  const source = ready && !lookupFailed ? playbackSources[sourceIndex] : undefined;
+
+  function tryNextSource() {
+    // Ignore late events from a video element that has already been replaced.
+    setSourceIndex((index) => index === sourceIndex ? index + 1 : index);
+  }
 
   useEffect(() => {
     const element = dialog.current;
@@ -77,7 +85,11 @@ function VideoPreview({ preview, onClose }: { preview: Preview; onClose: () => v
         {source ? (
           <video key={source} src={source} controls autoPlay muted playsInline preload="metadata"
             aria-label={preview.label}
-            onError={() => setSourceIndex((index) => index + 1)} />
+            onLoadedData={(event) => {
+              // Some browsers keep playing AAC from an HEVC MP4 but expose no picture.
+              if (!event.currentTarget.videoWidth) tryNextSource();
+            }}
+            onError={tryNextSource} />
         ) : (
           <p className="sm-video-preview__message" role="status">
             {sources.length && !ready ? "Loading local video…" :
