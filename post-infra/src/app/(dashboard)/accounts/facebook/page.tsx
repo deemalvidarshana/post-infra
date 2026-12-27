@@ -1,6 +1,7 @@
 "use client";
 
 import './facebook-editorial.css';
+import { getPageFormIdentity } from './page-form-identity';
 import Link from 'next/link';
 import { Star } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -87,6 +88,7 @@ export default function FacebookAccountsPage() {
   const [pageStorageStats, setPageStorageStats] = useState<Record<string, FacebookPageStorageStatsApi>>({});
   const [message, setMessage] = useState('');
   const [modalMessage, setModalMessage] = useState('');
+  const [modalMetaApps, setModalMetaApps] = useState<{ owner: string; apps: FacebookMetaAppApi[]; failed?: boolean }>({ owner: '', apps: [] });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -95,8 +97,6 @@ export default function FacebookAccountsPage() {
   const [formData, setFormData] = useState({
     name: '',
     pageId: '',
-    category: '',
-    avatarUrl: '',
     accessToken: '',
     facebookMetaAppId: ''
   });
@@ -196,16 +196,36 @@ export default function FacebookAccountsPage() {
     };
   }, []);
 
+  const { pageId: modalPageId, ownerId: modalOwnerId } = getPageFormIdentity(formData.pageId, editingPage);
+  const modalAppsReady = !!modalOwnerId && modalMetaApps.owner === modalOwnerId;
+  const availableModalApps = modalAppsReady ? modalMetaApps.apps : [];
+
+  useEffect(() => {
+    if (!isModalOpen || !modalOwnerId) return;
+    const abort = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/smapi/FacebookMetaApps?userId=' + encodeURIComponent(modalOwnerId), { signal: abort.signal });
+        if (!response.ok) throw new Error('Could not load Meta Apps');
+        const data: unknown = await response.json();
+        if (abort.signal.aborted) return;
+        const apps = Array.isArray(data) ? data as FacebookMetaAppApi[] : [];
+        setModalMetaApps({ owner: modalOwnerId, apps });
+        const defaultApp = apps.find(item => item.isDefault) ?? apps[0];
+        if (!editingPage && defaultApp) setFormData(current =>
+          current.pageId.trim() === modalOwnerId && !current.facebookMetaAppId
+            ? { ...current, facebookMetaAppId: String(defaultApp.id) }
+            : current);
+      } catch {
+        if (!abort.signal.aborted) setModalMetaApps({ owner: modalOwnerId, apps: [], failed: true });
+      }
+    }, 250);
+    return () => { window.clearTimeout(timer); abort.abort(); };
+  }, [editingPage, isModalOpen, modalOwnerId]);
+
   const resetForm = () => {
-    const defaultMetaApp = metaApps.find((item) => item.isDefault) ?? metaApps[0];
-    setFormData({
-      name: '',
-      pageId: '',
-      category: '',
-      avatarUrl: '',
-      accessToken: '',
-      facebookMetaAppId: defaultMetaApp ? String(defaultMetaApp.id) : ''
-    });
+    setFormData({ name: '', pageId: '', accessToken: '', facebookMetaAppId: '' });
+    setModalMetaApps({ owner: '', apps: [] });
     setEditingPage(null);
     setModalMessage('');
   };
@@ -215,34 +235,12 @@ export default function FacebookAccountsPage() {
     setIsModalOpen(true);
   };
 
-  const openEditModal = async (page: FBPage) => {
+  const openEditModal = (page: FBPage) => {
     setEditingPage(page);
     setModalMessage('');
-    setMetaApps([]);
-    if (page.userId) {
-      setUserId(page.userId);
-      window.localStorage.setItem('smapi_user_id', page.userId);
-
-      try {
-        const response = await fetch(`/api/smapi/FacebookMetaApps?userId=${encodeURIComponent(page.userId)}`);
-        if (response.ok) {
-          const data = await response.json();
-          setMetaApps(Array.isArray(data) ? data as FacebookMetaAppApi[] : []);
-        } else {
-          setModalMessage('Could not load Meta Apps for this page owner.');
-        }
-      } catch {
-        setModalMessage('Could not load Meta Apps for this page owner.');
-      }
-    }
-    setFormData({
-      name: page.name,
-      pageId: page.pageId,
-      category: page.category,
-      avatarUrl: page.avatar,
-      accessToken: page.accessToken,
-      facebookMetaAppId: page.facebookMetaAppId ? String(page.facebookMetaAppId) : ''
-    });
+    setModalMetaApps({ owner: '', apps: [] });
+    setFormData({ name: page.name, pageId: page.pageId, accessToken: page.accessToken,
+      facebookMetaAppId: page.facebookMetaAppId ? String(page.facebookMetaAppId) : '' });
     setIsModalOpen(true);
   };
 
@@ -251,13 +249,16 @@ export default function FacebookAccountsPage() {
     setModalMessage('');
     setMessage('');
 
-    if (!userId.trim()) {
-      setModalMessage('Enter a User ID before connecting a page.');
+    if (!modalPageId || !modalOwnerId) {
+      setModalMessage(editingPage ? 'The saved page is missing its original owner or Page ID. Nothing was changed.' : 'Enter a Facebook Page ID before connecting a page.');
+      return;
+    }
+    if (!editingPage && pages.some(page => page.pageId.trim() === modalPageId)) {
+      setModalMessage('This Page is already connected. Use Edit Page to update its details.');
       return;
     }
 
     setIsConnecting(true);
-    window.localStorage.setItem('smapi_user_id', userId.trim());
 
     try {
       const response = await fetch(editingPage ? `/api/smapi/Pages/facebook/${editingPage.databaseId}` : '/api/smapi/Pages/facebook/connect', {
@@ -266,12 +267,12 @@ export default function FacebookAccountsPage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          pageId: formData.pageId.trim(),
+          pageId: modalPageId,
           pageName: formData.name.trim(),
           accessToken: formData.accessToken,
-          userId: userId.trim(),
-          category: formData.category.trim() || null,
-          avatarUrl: formData.avatarUrl.trim() || null,
+          userId: modalOwnerId,
+          category: editingPage?.category.trim() || null,
+          avatarUrl: editingPage?.avatar.trim() || null,
           facebookMetaAppId: formData.facebookMetaAppId ? Number(formData.facebookMetaAppId) : null
         }),
       });
@@ -286,7 +287,8 @@ export default function FacebookAccountsPage() {
       }
 
       if (response.ok && data?.success) {
-        await fetchPages(userId);
+        setUserId(modalOwnerId);
+        await fetchPages(modalOwnerId);
         setIsModalOpen(false);
         setModalMessage('');
         setMessage(editingPage ? 'Facebook Page updated successfully.' : 'Facebook Page connected successfully.');
@@ -472,25 +474,14 @@ export default function FacebookAccountsPage() {
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
           <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => !isConnecting && setIsModalOpen(false)}></div>
-          <div className="relative glass-panel w-full max-w-md max-h-[calc(100vh-3rem)] overflow-y-auto p-8 rounded-2xl border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200">
+          <div role="dialog" aria-modal="true" aria-labelledby="sm-page-dialog-title" className="sm-fb-page-dialog relative glass-panel w-full max-w-md max-h-[calc(100dvh-3rem)] overflow-y-auto p-5 sm:p-7 rounded-2xl border border-white/10 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="space-y-6">
               <div className="text-center">
-                <h2 className="text-2xl font-bold text-white">{editingPage ? 'Edit Facebook Page' : 'Connect Facebook Page'}</h2>
+                <h2 id="sm-page-dialog-title" className="text-2xl font-bold text-white">{editingPage ? 'Edit Facebook Page' : 'Connect Facebook Page'}</h2>
                 <p className="text-neutral-400 text-sm mt-1">{editingPage ? 'Update the saved Page details and access token.' : 'Enter the Page details and Page access token.'}</p>
               </div>
 
               <form onSubmit={handleSavePage} className="space-y-4">
-                <label className="space-y-1 block">
-                  <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">User ID</span>
-                  <input
-                    required
-                    type="text"
-                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all"
-                    value={userId}
-                    onChange={(e) => setUserId(e.target.value)}
-                  />
-                </label>
-
                 <label className="space-y-1 block">
                   <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Page Name</span>
                   <input
@@ -509,27 +500,9 @@ export default function FacebookAccountsPage() {
                     type="text"
                     className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all"
                     value={formData.pageId}
-                    onChange={(e) => setFormData({ ...formData, pageId: e.target.value })}
-                  />
-                </label>
-
-                <label className="space-y-1 block">
-                  <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Category</span>
-                  <input
-                    type="text"
-                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all"
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                  />
-                </label>
-
-                <label className="space-y-1 block">
-                  <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Avatar URL</span>
-                  <input
-                    type="url"
-                    className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all"
-                    value={formData.avatarUrl}
-                    onChange={(e) => setFormData({ ...formData, avatarUrl: e.target.value })}
+                    inputMode="numeric"
+                    readOnly={!!editingPage}
+                    onChange={(e) => setFormData({ ...formData, pageId: e.target.value, facebookMetaAppId: '' })}
                   />
                 </label>
 
@@ -548,18 +521,25 @@ export default function FacebookAccountsPage() {
                   <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Meta Developer App</span>
                   <select
                     value={formData.facebookMetaAppId}
+                    disabled={!modalAppsReady || !!modalMetaApps.failed}
                     onChange={(e) => setFormData({ ...formData, facebookMetaAppId: e.target.value })}
                     className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all"
                   >
                     <option value="">No Meta App selected</option>
-                    {metaApps.map((metaApp) => (
+                    {formData.facebookMetaAppId && !availableModalApps.some(app => String(app.id) === formData.facebookMetaAppId) && (
+                      <option value={formData.facebookMetaAppId}>Currently assigned Meta App</option>
+                    )}
+                    {availableModalApps.map((metaApp) => (
                       <option key={metaApp.id} value={metaApp.id}>
                         {metaApp.name}{metaApp.isDefault ? ' (default)' : ''}
                       </option>
                     ))}
                   </select>
                   <span className="block text-xs text-neutral-500">
-                    Create apps from the Meta Apps page if this list is empty.
+                    {!modalOwnerId ? 'Enter the Facebook Page ID to load Meta Apps.'
+                      : !modalAppsReady ? 'Loading Meta Apps…'
+                        : modalMetaApps.failed ? 'Could not load Meta Apps. Existing selection will be kept.'
+                          : 'Create apps from the Meta Apps page if this list is empty.'}
                   </span>
                 </label>
 
@@ -572,7 +552,7 @@ export default function FacebookAccountsPage() {
                 <div className="pt-4 flex flex-col gap-3">
                   <button
                     type="submit"
-                    disabled={isConnecting}
+                    disabled={isConnecting || (!editingPage && !!modalOwnerId && !modalAppsReady)}
                     className="w-full py-4 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50 shadow-lg shadow-blue-600/20"
                   >
                     {isConnecting ? (

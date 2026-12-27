@@ -80,3 +80,7 @@
   .sm-editorial-facebook .sm-account-detail {top:0;max-height:100dvh;min-height:100dvh;overflow-y:auto;scroll-margin-top:0;border-width:0 0 0 1px;}
 }
 @media(max-width:1119px) {.sm-editorial-facebook .sm-account-detail {margin:0 16px 20px;scroll-margin-top:8px;}}
+
+/* Keep short viewports scrollable without painting a scrollbar over the form. */
+.sm-fb-page-dialog, .sm-fb-page-dialog textarea { scrollbar-width:none; }
+.sm-fb-page-dialog::-webkit-scrollbar, .sm-fb-page-dialog textarea::-webkit-scrollbar { display:none; }
