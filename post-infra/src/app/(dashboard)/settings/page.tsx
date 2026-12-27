@@ -1,6 +1,7 @@
 "use client";
 
 import './settings-editorial.css';
+import FacebookPageImport from './FacebookPageImport';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface LocalStorageSettingsResponse {
@@ -59,6 +60,7 @@ const settingsSections = [
   ['apify-api', 'Apify API'],
   ['backup-migration', 'Backup & Migration'],
   ['ai-provider', 'AI Provider'],
+  ['facebook-page-import', 'Facebook Page Import'],
   ['automation', 'Automation'],
 ] as const;
 
@@ -397,6 +399,8 @@ export default function SettingsPage() {
               </div>
             </form>
           </section>
+
+          <FacebookPageImport />
 
           <section id="automation" className="sm-settings-panel" aria-labelledby="settings-automation-title">
             <SettingsPanelHeading id="settings-automation-title" title="Automation" description="Default scraping and captioning behavior." />

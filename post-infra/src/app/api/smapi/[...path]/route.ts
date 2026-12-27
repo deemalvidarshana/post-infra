@@ -56,6 +56,10 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
   }
 
   const incomingUrl = new URL(request.url);
+  const pageIdsOnly = request.method === 'GET' && path.toLowerCase() === 'pages/facebook'
+    && incomingUrl.searchParams.get('view') === 'ids';
+  if (pageIdsOnly) incomingUrl.searchParams.delete('view');
+
   const targetUrl = `${SMAPI_BASE_URL.replace(/\/$/, "")}/${path}${incomingUrl.search}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PROXY_TIMEOUT_MS);
@@ -69,12 +73,26 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
       signal: controller.signal,
     });
 
+    if (pageIdsOnly) {
+      const headers = { 'Cache-Control': 'no-store' };
+      if (!response.ok) return NextResponse.json({ success: false }, { status: response.status, headers });
+      const rows: unknown = await response.json();
+      if (!Array.isArray(rows)) return NextResponse.json({ success: false }, { status: 502, headers });
+      const ids = rows.flatMap((row: unknown) => {
+        if (!row || typeof row !== 'object' || !('pageId' in row) || typeof row.pageId !== 'string') return [];
+        const id = row.pageId.trim();
+        return /^[0-9]{1,30}$/.test(id) ? [id] : [];
+      });
+      return NextResponse.json({ pageIds: [...new Set(ids)] }, { headers });
+    }
+
     return new NextResponse(response.body, {
       status: response.status,
       statusText: response.statusText,
       headers: buildResponseHeaders(response.headers),
     });
   } catch (error) {
+    if (pageIdsOnly) return NextResponse.json({ success: false }, { status: 502, headers: { "Cache-Control": "no-store" } });
     console.error("SMAPI proxy request failed", error);
 
     const detail = error instanceof Error ? error.message : "Unknown proxy error";
