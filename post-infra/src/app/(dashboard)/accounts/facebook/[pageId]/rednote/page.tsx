@@ -470,7 +470,7 @@ export default function RedNoteDownloaderPage() {
       </header>
       <AcquisitionTabs pageId={pageId} ownerId={userId || routeUserId} current="rednote" />
 
-      <section className="sm-acquisition-form sm-tool-form">
+      <section className="sm-acquisition-form sm-tool-form sm-tool-red-card">
         <div className="sm-tool-card-heading">
           <div>
             <h2 className="text-xl font-bold text-white">Bulk Download</h2>
@@ -489,11 +489,11 @@ export default function RedNoteDownloaderPage() {
               <span>URL list (one RedNote link per line)</span>
               <textarea
                 required
-                rows={6}
+                rows={1}
                 value={links}
                 onChange={(event) => setLinks(event.target.value)}
                 placeholder="http://xhslink.com/o/AibcYPm7lWn"
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none transition-all resize-none"
+                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none transition-all"
               />
             </label>
 
@@ -501,16 +501,14 @@ export default function RedNoteDownloaderPage() {
               <span>AI caption prompt</span>
               <textarea
                 required
-                rows={4}
+                rows={1}
                 value={captionPrompt}
                 onChange={(event) => setCaptionPrompt(event.target.value)}
                 placeholder="Write a short Facebook Reel caption from the video frames. Return only the caption."
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none transition-all resize-none"
+                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none transition-all"
               />
             </label>
-          </div>
-
-          <div className="sm-tool-red-actions">
+            <div className="sm-tool-red-actions">
             <button
               type="button"
               onClick={handleSaveCaptionPrompt}
@@ -555,17 +553,18 @@ export default function RedNoteDownloaderPage() {
               <span className="material-symbols-outlined text-sm">stop_circle</span>
               Stop Running
             </button>
-            {promptUpdatedAt && (
-              <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-xs text-neutral-500">
-                Prompt saved: {formatDateTime(promptUpdatedAt)}
-              </div>
-            )}
-            {message && (
-              <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
-                {message}
-              </div>
-            )}
+            </div>
           </div>
+          {promptUpdatedAt && (
+            <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-xs text-neutral-500">
+              Prompt saved: {formatDateTime(promptUpdatedAt)}
+            </div>
+          )}
+          {message && (
+            <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
+              {message}
+            </div>
+          )}
         </form>
       </section>
 
