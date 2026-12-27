@@ -5,11 +5,6 @@ export function middleware(request: NextRequest) {
   const token = request.cookies.get('auth_token')?.value;
   const { pathname } = request.nextUrl;
 
-  // The sign-in screens' decorative video is intentionally public.
-  if (pathname === '/auth-tuscany.mp4' && (request.method === 'GET' || request.method === 'HEAD')) {
-    return NextResponse.next();
-  }
-
   // Define public routes
   const isPublicRoute = pathname === '/login' || pathname === '/signup';
 
