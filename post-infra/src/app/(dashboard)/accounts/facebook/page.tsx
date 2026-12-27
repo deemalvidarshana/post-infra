@@ -423,7 +423,7 @@ export default function FacebookAccountsPage() {
           <header className="sm-facebook-heading sm-stitch-heading">
             <div><p className="sm-fb-kicker">Facebook</p><h1 className="sm-facebook-title">Facebook Pages</h1></div>
             <div className="sm-fb-actions">
-              <Link href={metaAppsHref(userId)} className="sm-ui-button">Meta Apps</Link>
+              <Link href={metaAppsHref(activePage, userId)} className="sm-ui-button">Meta Apps</Link>
               <button type="button" onClick={openConnectModal} className="sm-ui-button sm-fb-primary"><span aria-hidden="true">+</span> Connect Facebook Page</button>
             </div>
           </header>
@@ -691,11 +691,12 @@ function metaAppName(metaAppId: number | undefined, metaApps: FacebookMetaAppApi
   return metaApps.find((item) => item.id === metaAppId)?.name || `Meta App #${metaAppId}`;
 }
 
-function metaAppsHref(userId: string) {
-  const trimmedUserId = userId.trim();
-  return trimmedUserId
-    ? `/accounts/facebook/meta-apps?userId=${encodeURIComponent(trimmedUserId)}`
-    : '/accounts/facebook/meta-apps';
+function metaAppsHref(page: FBPage | undefined, userId: string) {
+  const query = new URLSearchParams();
+  const owner = (page?.userId || userId).trim();
+  if (owner) query.set('userId', owner);
+  if (page?.pageId) query.set('pageId', page.pageId);
+  return query.size ? `/accounts/facebook/meta-apps?${query}` : '/accounts/facebook/meta-apps';
 }
 
 function pageSelectionKey(page: FBPage) {

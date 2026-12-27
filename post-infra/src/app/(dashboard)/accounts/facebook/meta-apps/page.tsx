@@ -19,6 +19,14 @@ interface FacebookMetaApp {
   updatedAt: string;
 }
 
+interface ConnectedPage {
+  id: number;
+  pageId: string;
+  userId: string;
+  pageName: string;
+  facebookMetaAppId: number | null;
+}
+
 interface MetaAppForm {
   id?: number;
   name: string;
@@ -51,40 +59,47 @@ export default function FacebookMetaAppsPage() {
 function FacebookMetaAppsContent() {
   const searchParams = useSearchParams();
   const initialUserId = searchParams.get("userId") || "";
-  const [userId, setUserId] = useState(initialUserId);
+  const initialPageId = searchParams.get("pageId") || "";
+  const [pages, setPages] = useState<ConnectedPage[]>([]);
+  const [selectedPageId, setSelectedPageId] = useState<number | null>(null);
+  const [loadingPages, setLoadingPages] = useState(true);
   const [metaApps, setMetaApps] = useState<FacebookMetaApp[]>([]);
   const [form, setForm] = useState<MetaAppForm>(EMPTY_FORM);
   const [message, setMessage] = useState("");
   const [origin, setOrigin] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const hasLoaded = useRef(false);
+  const appLoadRequest = useRef(0);
   const revealRequest = useRef(0);
   const [savedSecret, setSavedSecret] = useState("");
   const [showSecret, setShowSecret] = useState(false);
   const [showVerifyToken, setShowVerifyToken] = useState(false);
   const [revealing, setRevealing] = useState(false);
 
-  const effectiveUserId = userId.trim();
+  const selectedPage = pages.find((page) => page.id === selectedPageId);
+  const effectiveUserId = selectedPage?.userId ?? "";
   const isEditing = Boolean(form.id);
   const hasSavedSecret = metaApps.some((app) => app.id === form.id && app.userId === effectiveUserId && app.hasAppSecret);
 
+  const invalidateReveal = useCallback(() => { ++revealRequest.current; }, []);
+  const invalidateAppLoad = useCallback(() => { ++appLoadRequest.current; }, []);
+
   const hideSensitiveValues = useCallback(() => {
-    ++revealRequest.current;
+    invalidateReveal();
     setSavedSecret("");
     setShowSecret(false);
     setShowVerifyToken(false);
     setRevealing(false);
-  }, []);
+  }, [invalidateReveal]);
 
   useEffect(() => {
     const onHidden = () => { if (document.hidden) hideSensitiveValues(); };
     document.addEventListener("visibilitychange", onHidden);
     return () => {
-      ++revealRequest.current;
+      invalidateReveal();
       document.removeEventListener("visibilitychange", onHidden);
     };
-  }, [hideSensitiveValues]);
+  }, [hideSensitiveValues, invalidateReveal]);
 
   useEffect(() => {
     if (!showSecret && !showVerifyToken) return;
@@ -124,55 +139,12 @@ function FacebookMetaAppsContent() {
     }
   };
 
-  const loadMetaApps = useCallback(async (nextUserId = effectiveUserId) => {
-    setMessage("");
-    if (!nextUserId) {
-      setMessage("Enter a User ID to load Meta Developer Apps.");
-      return;
-    }
-
-    setIsLoading(true);
-    window.localStorage.setItem("smapi_user_id", nextUserId);
-
-    try {
-      const response = await fetch(`/api/smapi/FacebookMetaApps?userId=${encodeURIComponent(nextUserId)}`);
-      if (!response.ok) {
-        setMessage(`Could not load Meta Apps. Backend status ${response.status}.`);
-        setMetaApps([]);
-        return;
-      }
-
-      const data = await response.json();
-      setMetaApps(Array.isArray(data) ? data as FacebookMetaApp[] : []);
-    } catch {
-      setMessage("Could not connect to the backend server.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [effectiveUserId]);
-
-  useEffect(() => {
-    if (hasLoaded.current) {
-      return;
-    }
-
-    hasLoaded.current = true;
-    setOrigin(window.location.origin);
-    const storedUserId = initialUserId || window.localStorage.getItem("smapi_user_id") || "";
-    if (storedUserId) {
-      window.setTimeout(() => {
-        setUserId(storedUserId);
-        void loadMetaApps(storedUserId);
-      }, 0);
-    }
-  }, [initialUserId, loadMetaApps]);
-
   const resetForm = () => {
     hideSensitiveValues();
     setForm(EMPTY_FORM);
   };
 
-  const editMetaApp = (metaApp: FacebookMetaApp) => {
+  const editMetaApp = useCallback((metaApp: FacebookMetaApp, scroll = true) => {
     hideSensitiveValues();
     setForm({
       id: metaApp.id,
@@ -184,15 +156,93 @@ function FacebookMetaAppsContent() {
       graphApiVersion: metaApp.graphApiVersion,
       isDefault: metaApp.isDefault,
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (scroll) window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [hideSensitiveValues]);
+
+  const loadMetaApps = useCallback(async (page: ConnectedPage, preferId: number | null = page.facebookMetaAppId) => {
+    const requestId = ++appLoadRequest.current;
+    setIsLoading(true);
+    setMessage("");
+    setMetaApps([]);
+    hideSensitiveValues();
+    setForm(EMPTY_FORM);
+    try {
+      const response = await fetch("/api/smapi/FacebookMetaApps?userId=" + encodeURIComponent(page.userId), { cache: "no-store" });
+      if (!response.ok) throw new Error("Meta app load failed");
+      const data: unknown = await response.json();
+      if (!Array.isArray(data)) throw new Error("Unexpected response");
+      const apps = (data as FacebookMetaApp[]).filter((app) => app.userId === page.userId);
+      if (requestId !== appLoadRequest.current) return;
+      setMetaApps(apps);
+      const linkedApp = apps.find((app) => app.id === preferId);
+      if (linkedApp) editMetaApp(linkedApp, false);
+      else if (preferId !== null) setMessage("The Page’s linked Meta App could not be loaded.");
+    } catch {
+      if (requestId === appLoadRequest.current) setMessage("Could not load this Page’s Meta Apps. Please refresh and try again.");
+    } finally {
+      if (requestId === appLoadRequest.current) setIsLoading(false);
+    }
+  }, [editMetaApp, hideSensitiveValues]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    void (async () => {
+      // Fetch setup is deferred so navigation starts from a clean, batched UI state.
+      await Promise.resolve();
+      if (abort.signal.aborted) return;
+      ++appLoadRequest.current;
+      hideSensitiveValues();
+      setLoadingPages(true);
+      setIsLoading(false);
+      setSelectedPageId(null);
+      setPages([]);
+      setMetaApps([]);
+      setForm(EMPTY_FORM);
+      setMessage("");
+      setOrigin(window.location.origin);
+      try {
+        const response = await fetch("/api/smapi/Pages/facebook?view=meta-app-pages", {
+          cache: "no-store",
+          signal: abort.signal,
+        });
+        if (!response.ok) throw new Error("Page list failed");
+        const data: unknown = await response.json();
+        if (!Array.isArray(data) || abort.signal.aborted) return;
+        const choices = (data as ConnectedPage[]).sort((a, b) => a.pageName.localeCompare(b.pageName) || a.id - b.id);
+        const storedPage = window.localStorage.getItem("smapi_meta_app_page");
+        const chosen = (initialPageId ? choices.find((p) => p.pageId === initialPageId && (!initialUserId || p.userId === initialUserId)) : undefined)
+          ?? (initialUserId ? choices.find((p) => p.userId === initialUserId) : undefined)
+          ?? choices.find((p) => String(p.id) === storedPage)
+          ?? choices.find((p) => p.facebookMetaAppId !== null)
+          ?? choices[0];
+        setPages(choices);
+        if (chosen) {
+          setSelectedPageId(chosen.id);
+          void loadMetaApps(chosen);
+        }
+      } catch {
+        if (!abort.signal.aborted) setMessage("Could not load your connected Facebook Pages. Please refresh and try again.");
+      } finally {
+        if (!abort.signal.aborted) setLoadingPages(false);
+      }
+    })();
+    return () => { abort.abort(); invalidateAppLoad(); };
+  }, [initialPageId, initialUserId, loadMetaApps, hideSensitiveValues, invalidateAppLoad]);
+
+  const changePage = (value: string) => {
+    const page = pages.find((item) => String(item.id) === value);
+    if (!page || isSaving) return;
+    setSelectedPageId(page.id);
+    window.localStorage.setItem("smapi_meta_app_page", String(page.id));
+    void loadMetaApps(page);
   };
 
   const saveMetaApp = async (event: React.FormEvent) => {
     event.preventDefault();
     setMessage("");
 
-    if (!effectiveUserId) {
-      setMessage("User ID is required.");
+    if (!selectedPage || isLoading) {
+      setMessage("Select a Facebook Page first.");
       return;
     }
 
@@ -224,9 +274,7 @@ function FacebookMetaAppsContent() {
         return;
       }
 
-      if (data.metaApp?.id) editMetaApp(data.metaApp as FacebookMetaApp);
-      else resetForm();
-      await loadMetaApps(effectiveUserId);
+      await loadMetaApps(selectedPage, typeof data.metaApp?.id === "number" ? data.metaApp.id : selectedPage.facebookMetaAppId);
       setMessage(data.message || "Meta App saved.");
     } catch {
       setMessage("Could not connect to the backend server.");
@@ -236,7 +284,7 @@ function FacebookMetaAppsContent() {
   };
 
   const deleteMetaApp = async (metaApp: FacebookMetaApp) => {
-    if (!window.confirm(`Delete Meta App "${metaApp.name}"?`)) {
+    if (!selectedPage || isSaving || isLoading || !window.confirm(`Delete Meta App "${metaApp.name}"?`)) {
       return;
     }
 
@@ -252,8 +300,8 @@ function FacebookMetaAppsContent() {
         return;
       }
 
+      await loadMetaApps(selectedPage, metaApp.id === selectedPage.facebookMetaAppId ? null : selectedPage.facebookMetaAppId);
       setMessage(data.message || "Meta App deleted.");
-      await loadMetaApps(effectiveUserId);
     } catch {
       setMessage("Could not connect to the backend server.");
     }
@@ -286,25 +334,20 @@ function FacebookMetaAppsContent() {
         <div>
           <Link href="/accounts/facebook" className="text-xs text-blue-300 hover:text-blue-200">← Facebook Pages</Link>
           <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl mt-2">Meta Developer Apps</h1>
-          <p className="mt-1 text-sm text-neutral-400">Keep separate Meta Apps for you, your brother, or any other page owner.</p>
+          <p className="mt-1 text-sm text-neutral-400">Select a connected Facebook Page to manage its linked Meta App.</p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            value={userId}
-            onChange={(event) => { resetForm(); setUserId(event.target.value); }}
-            className="w-full sm:w-56 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            placeholder="Owner/User ID"
-          />
-          <button
-            type="button"
-            onClick={() => loadMetaApps()}
-            disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 disabled:opacity-50"
+        <label className="block w-full max-w-sm space-y-1">
+          <span className="block text-sm font-semibold text-neutral-200">Facebook Page</span>
+          <select
+            value={selectedPageId === null ? "" : String(selectedPageId)}
+            onChange={(event) => changePage(event.target.value)}
+            disabled={loadingPages || isSaving || pages.length === 0}
+            className="w-full rounded-lg border border-white/10 bg-black/50 px-4 py-3 text-base text-white focus:border-blue-500 focus:outline-none"
           >
-            <span className="material-symbols-outlined text-sm">sync</span>
-            {isLoading ? "Loading" : "Load Apps"}
-          </button>
-        </div>
+            <option value="" disabled>{loadingPages ? "Loading Facebook Pages…" : pages.length ? "Choose a Facebook Page" : "No connected Facebook Pages"}</option>
+            {pages.map((page) => <option key={page.id} value={page.id}>{page.pageName || "Unnamed Page"}</option>)}
+          </select>
+        </label>
       </div>
 
       {message && (
@@ -313,11 +356,14 @@ function FacebookMetaAppsContent() {
         </div>
       )}
 
-      <form onSubmit={saveMetaApp} className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
+      <form onSubmit={saveMetaApp} aria-busy={isLoading} className="glass-panel rounded-xl border border-white/5 p-6 space-y-5">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h2 className="text-lg font-bold text-white">{isEditing ? "Edit Meta App" : "Add Meta App"}</h2>
-            <p className="text-sm text-neutral-500 mt-1">Each Meta App gets its own callback URL and verify token.</p>
+            <h2 className="text-lg font-bold text-white">{isLoading ? "Loading Meta App…" : isEditing ? "Edit Meta App" : "Add Meta App"}</h2>
+            <p className="text-sm text-neutral-500 mt-1">
+              {isLoading ? "Fetching saved settings for this Page." : isEditing && selectedPage ? `Editing Meta App settings for ${selectedPage.pageName}.` :
+                selectedPage ? "Each Meta App gets its own callback URL and verify token." : "Select a connected Facebook Page to get started."}
+            </p>
           </div>
           {isEditing && (
             <button
@@ -443,7 +489,7 @@ function FacebookMetaAppsContent() {
 
         <button
           type="submit"
-          disabled={isSaving}
+          disabled={!selectedPage || isLoading || isSaving}
           className="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-all disabled:opacity-50"
         >
           {isSaving ? "Saving..." : isEditing ? "Save Meta App" : "Add Meta App"}
