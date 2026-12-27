@@ -3,6 +3,7 @@
 import './facebook-editorial.css';
 import { getPageFormIdentity } from './page-form-identity';
 import Link from 'next/link';
+import Cookies from 'js-cookie';
 import { Star } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -117,20 +118,31 @@ export default function FacebookAccountsPage() {
     }
 
     try {
-      const [response, metaAppsResponse, storageStatsResponse] = await Promise.all([
-        fetch('/api/smapi/Pages/facebook'),
+      const sessionAtRequest = Cookies.get('auth_token');
+      const response = await fetch('/api/smapi/Pages/facebook', { cache: 'no-store' });
+      if (response.status === 401) {
+        // An in-flight fetch from an old session must not clear a newer login.
+        if (Cookies.get('auth_token') === sessionAtRequest) {
+          Cookies.remove('auth_token');
+          window.location.replace('/login?reason=session-expired');
+        }
+        return;
+      }
+      if (!response.ok) {
+        setScheduledCountsReady(false);
+        setMessage('Could not load Facebook Pages. Please refresh and try again.');
+        return;
+      }
+      const data = await response.json();
+      if (!Array.isArray(data)) throw new Error('Unexpected Facebook Pages response');
+      setPages((data as FacebookPageApi[]).map(toPageViewModel));
+
+      const [metaAppsResponse, storageStatsResponse] = await Promise.all([
         nextUserId.trim()
           ? fetch(`/api/smapi/FacebookMetaApps?userId=${encodeURIComponent(nextUserId.trim())}`)
           : Promise.resolve(null),
         fetch('/api/smapi/Pages/facebook/storage-stats')
       ]);
-      const data = await response.json();
-      if (Array.isArray(data)) {
-        setPages((data as FacebookPageApi[]).map(toPageViewModel));
-      } else {
-        setPages([]);
-      }
-
       if (metaAppsResponse?.ok) {
         const metaAppsData = await metaAppsResponse.json();
         setMetaApps(Array.isArray(metaAppsData) ? metaAppsData as FacebookMetaAppApi[] : []);

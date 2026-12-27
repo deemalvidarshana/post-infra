@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -12,6 +12,11 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  useEffect(() => {
+    setSessionExpired(new URLSearchParams(window.location.search).get('reason') === 'session-expired');
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +38,7 @@ export default function LoginPage() {
         // Store token in cookie (expires in 7 days)
         try { window.localStorage.removeItem("smapi_user_id"); } catch { /* storage may be disabled */ }
         Cookies.set('auth_token', data.token, { expires: 7 });
-        router.push('/'); // Redirect to dashboard
+        router.push(sessionExpired ? '/accounts/facebook' : '/');
       } else {
         setError(data.message || 'Login failed');
       }
@@ -46,6 +51,9 @@ export default function LoginPage() {
 
   return (
     <AuthFrame title="Welcome back" intro="Use your work email to sign in.">
+      {sessionExpired && !error && <p role="status" className="sm-auth-help">
+        Your Post-Infra session expired. Sign in again. Your Facebook Pages are still connected.
+      </p>}
       {error && <p role="alert" className="sm-auth-error">{error}</p>}
       <form onSubmit={handleSubmit} className="sm-auth-form">
         <label htmlFor="email">Email Address</label>
