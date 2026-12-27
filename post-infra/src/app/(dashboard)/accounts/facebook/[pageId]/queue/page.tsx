@@ -1104,11 +1104,11 @@ export default function QueuePage() {
             <input id="sm-ql-operator-password" name="operatorPassword" type="password" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={1024} required />
             <label className="sm-q-check mt-2" htmlFor="sm-ql-auto-delete-copy">
               <input id="sm-ql-auto-delete-copy" name="autoDeleteLocalCopy" type="checkbox" className="sm-ql-check !w-4 !p-0 shrink-0"
-                aria-describedby="sm-ql-auto-delete-help" />
-              <span>Remove the VPS video copy after Facebook publishes the Reel</span>
+                defaultChecked aria-describedby="sm-ql-auto-delete-help" />
+              <span>Remove the VPS video copy after Facebook confirms scheduling</span>
             </label>
             <p id="sm-ql-auto-delete-help" className="text-xs text-[var(--sm-muted)]">
-              If a Story or another job still needs the file, we keep it until it&apos;s safe to remove. Queue records are kept.
+              We wait until Facebook finishes processing the video. If a Story or another job needs the file, we keep it. The Facebook Reel and queue history stay.
             </p>
             <div className="sm-ql-send-form-actions">
               <button type="button" className="sm-q-button" onClick={closeFacebookConfirmation}>Cancel</button>

@@ -48,6 +48,9 @@ internal static class NativeLocalCopyHarness
             };
             var waitingReel = New("reel-pending.mp4");
             waitingReel.Status = FacebookReelUploadJobStatus.FacebookManaged;
+            var scheduledReady = New("reel-ready.mp4");
+            scheduledReady.Status = FacebookReelUploadJobStatus.FacebookManaged;
+            scheduledReady.LocalCopyCleanupStatus = NativeReelCopyCleanup.ScheduleMediaReady;
             var waitingStory = New("story-pending.mp4");
             waitingStory.PublishAsStory = true;
             var publishedStory = New("story-confirmed.mp4");
@@ -65,9 +68,9 @@ internal static class NativeLocalCopyHarness
                 S3UploadStatus = FacebookPostS3UploadStatus.Downloaded
             };
             confirmed.FacebookPostUrl = source;
-            db.AddRange(confirmed, other, waitingStory, publishedStory, uncertain, optedOut, waitingReel);
+            db.AddRange(confirmed, other, waitingStory, publishedStory, uncertain, optedOut, waitingReel, scheduledReady);
             await db.SaveChangesAsync();
-            for (var i = 0; i < 5; i++)
+            for (var i = 0; i < 6; i++)
                 Require(await worker.ProcessNextAsync(default), "isolated cleanup operation selected");
 
             await db.Entry(confirmed).ReloadAsync();
@@ -77,9 +80,15 @@ internal static class NativeLocalCopyHarness
             await db.Entry(uncertain).ReloadAsync();
             Require(confirmed.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deferred
                 && File.Exists(storage.GetAbsolutePath("shared.mp4")), "shared file deferred without deletion");
-            Require(waitingReel.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deferred
+            Require(waitingReel.LocalCopyCleanupStatus == NativeReelCopyCleanup.Retained
                 && waitingReel.LocalCopyCleanupCheckAt is null
-                && File.Exists(storage.GetAbsolutePath("reel-pending.mp4")), "a scheduled Reel never cleans up before publication");
+                && File.Exists(storage.GetAbsolutePath("reel-pending.mp4")), "schedule alone without verified processing does not delete");
+            await db.Entry(scheduledReady).ReloadAsync();
+            Require(scheduledReady.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deleted
+                && scheduledReady.Status == FacebookReelUploadJobStatus.FacebookManaged
+                && scheduledReady.ScheduledFor.HasValue && scheduledReady.FacebookVideoId == "source-video"
+                && !File.Exists(storage.GetAbsolutePath("reel-ready.mp4")),
+                "confirmed schedule and processing remove only the local copy before publication");
             Require(waitingStory.LocalCopyCleanupStatus == NativeReelCopyCleanup.Retained
                 && File.Exists(storage.GetAbsolutePath("story-pending.mp4")), "no deletion before Story confirms");
             Require(publishedStory.LocalCopyCleanupStatus == NativeReelCopyCleanup.Deleted

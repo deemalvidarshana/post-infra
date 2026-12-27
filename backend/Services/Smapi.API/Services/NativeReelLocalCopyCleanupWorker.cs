@@ -46,23 +46,16 @@ public sealed class NativeReelLocalCopyCleanupWorker(
         if (job is not { AutoDeleteLocalCopy: true, LocalCopyCleanupCheckAt: { } checkAt } || checkAt > now)
             return true;
 
-        // Previously scheduled cleanup entries must not unlink an unpublished Reel.
-        if (job.Status == FacebookReelUploadJobStatus.FacebookManaged
-            && job.FacebookScheduleStatus == FacebookNativeSchedule.Scheduled
-            && job.LocalCopyCleanupStatus is NativeReelCopyCleanup.Pending or NativeReelCopyCleanup.Deferred)
-        {
-            job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
-            job.LocalCopyCleanupMessage = "Waiting for Facebook publication.";
-            job.LocalCopyCleanupCheckAt = null;
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return true;
-        }
-
+        // The status worker creates this checkpoint only after matching the schedule
+        // and verifying that Facebook processed the media. Stories still need the file.
+        var confirmedScheduleOnly = job.Status == FacebookReelUploadJobStatus.FacebookManaged
+            && job.ScheduledFor.HasValue && !job.PublishAsStory
+            && job.LocalCopyCleanupStatus == NativeReelCopyCleanup.ScheduleMediaReady;
+        var confirmedPublication = job.Status == FacebookReelUploadJobStatus.Published;
         if (job.FacebookScheduleStatus != FacebookNativeSchedule.Scheduled
-            || job.Status != FacebookReelUploadJobStatus.Published
+            || (!confirmedScheduleOnly && !confirmedPublication)
             || job.FacebookVideoId is null
-            || job.LocalCopyCleanupStatus is not (NativeReelCopyCleanup.Pending or NativeReelCopyCleanup.Deferred)
+            || job.LocalCopyCleanupStatus is not (NativeReelCopyCleanup.Pending or NativeReelCopyCleanup.Deferred or NativeReelCopyCleanup.ScheduleMediaReady)
             || (job.PublishAsStory && (job.StoryPublishedAt is null || job.StoryErrorMessage is not null)))
         {
             NativeReelCopyCleanup.Retain(job, "Local copy retained because the Facebook schedule or Story is not confirmed.");
@@ -101,7 +94,7 @@ public sealed class NativeReelLocalCopyCleanupWorker(
         if (otherJobs || sources.Any(source => source.S3UploadStatus is
             FacebookPostS3UploadStatus.Queued or FacebookPostS3UploadStatus.Downloading))
         {
-            job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
+            if (!confirmedScheduleOnly) job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
             job.LocalCopyCleanupMessage = "Another queue or download job still needs this local file.";
             job.LocalCopyCleanupCheckAt = now.AddMinutes(2);
             await db.SaveChangesAsync(cancellationToken);

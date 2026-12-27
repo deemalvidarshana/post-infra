@@ -912,7 +912,8 @@ namespace Smapi.API.Controllers
                 },
                 FacebookScheduleMessage = job.FacebookScheduleMessage,
                 AutoDeleteLocalCopy = job.AutoDeleteLocalCopy,
-                LocalCopyCleanupStatus = job.LocalCopyCleanupStatus,
+                LocalCopyCleanupStatus = job.LocalCopyCleanupStatus == NativeReelCopyCleanup.ScheduleMediaReady
+                    ? NativeReelCopyCleanup.Pending : job.LocalCopyCleanupStatus,
                 LocalCopyCleanupMessage = job.LocalCopyCleanupMessage,
                 S3Bucket = job.S3Bucket,
                 S3Region = job.S3Region,

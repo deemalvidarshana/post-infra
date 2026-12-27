@@ -1,4 +1,8 @@
-# Automatic browser previews
+# Archived automatic browser previews
+
+Post-Infra now plays only the original file and offers a download for a local
+HEVC player. Keep the preview service and timer disabled; the notes below
+describe the old worker.
 
 The isolated Linux timer scans recent Post-Infra downloads for HEVC after the
 worker is first enabled. It leaves H.264 and historic files alone. Each generated

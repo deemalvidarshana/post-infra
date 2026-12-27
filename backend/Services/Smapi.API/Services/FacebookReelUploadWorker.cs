@@ -463,14 +463,35 @@ namespace Smapi.API.Services
                 {
                     job.FacebookScheduleStatus = FacebookNativeSchedule.Scheduled;
                     job.FacebookScheduleMessage = "Scheduled time confirmed by Facebook.";
+                    var checkAt = due > now ? due : now.AddMinutes(1);
                     if (job.AutoDeleteLocalCopy && job.LocalCopyCleanupStatus is
                         NativeReelCopyCleanup.Pending or NativeReelCopyCleanup.Deferred)
                     {
-                        job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
-                        job.LocalCopyCleanupMessage = "Waiting for Facebook publication.";
-                        job.LocalCopyCleanupCheckAt = null;
+                        if (job.PublishAsStory)
+                        {
+                            job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
+                            job.LocalCopyCleanupMessage = "Keeping the local copy until the Story publishes.";
+                            job.LocalCopyCleanupCheckAt = null;
+                        }
+                        else if (resultStatus.MediaReady)
+                        {
+                            // Meta must report both processing complete and the exact schedule.
+                            if (job.LocalCopyCleanupStatus != NativeReelCopyCleanup.ScheduleMediaReady)
+                            {
+                                job.LocalCopyCleanupStatus = NativeReelCopyCleanup.ScheduleMediaReady;
+                                job.LocalCopyCleanupMessage = "Facebook confirmed the schedule and processed the video. Local cleanup is queued.";
+                                job.LocalCopyCleanupCheckAt = now;
+                            }
+                        }
+                        else
+                        {
+                            job.LocalCopyCleanupStatus = NativeReelCopyCleanup.Deferred;
+                            job.LocalCopyCleanupMessage = "Waiting for Facebook to finish processing the video.";
+                            job.LocalCopyCleanupCheckAt = null;
+                            if (now.AddMinutes(1) < checkAt) checkAt = now.AddMinutes(1);
+                        }
                     }
-                    job.FacebookScheduleCheckAt = due > now ? due : now.AddMinutes(1);
+                    job.FacebookScheduleCheckAt = checkAt;
                     job.UpdatedAt = now;
                     await db.SaveChangesAsync(cancellationToken);
                     return true;

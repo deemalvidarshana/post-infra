@@ -16,6 +16,10 @@ internal static class NativeOperatorAuth
         var verifier = new FacebookNativeScheduleOperatorVerifier(client, config, environment);
         Require(await verifier.VerifyAsync("operator@example.invalid", "fixture", default)
             == FacebookOperatorVerification.Denied && handler.Calls == 0, "default deny before Identity call");
+        Require(await verifier.VerifyAsync("operator@example.invalid", "fixture", default, "second")
+            == FacebookOperatorVerification.Approved, "verified account can authorize its own Page without a global allowlist");
+        Require(await verifier.VerifyAsync("operator@example.invalid", "fixture", default, "other-account")
+            == FacebookOperatorVerification.Denied, "fresh password for a different account is denied");
         config["FacebookNativeScheduling:OperatorUserIds"] = "first, second";
         config["FacebookNativeScheduling:UseLoopbackIdentityFixture"] = "true";
         Require(await verifier.VerifyAsync("operator@example.invalid", "fixture", default)
@@ -30,7 +34,7 @@ internal static class NativeOperatorAuth
         handler.Code = HttpStatusCode.TemporaryRedirect;
         Require(await verifier.VerifyAsync("operator@example.invalid", "fixture", default)
             == FacebookOperatorVerification.Unavailable, "unexpected response fails closed");
-        for (var index = 0; index < 26; index++)
+        for (var index = 0; index < 24; index++)
             await verifier.VerifyAsync("operator@example.invalid", "fixture", default);
         Require(handler.Calls == 30 && await verifier.VerifyAsync("operator@example.invalid", "fixture", default)
             == FacebookOperatorVerification.Throttled && handler.Calls == 30, "bounded provider verification attempts");

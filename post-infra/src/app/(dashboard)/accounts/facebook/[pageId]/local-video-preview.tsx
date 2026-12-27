@@ -29,10 +29,8 @@ function VideoPreview({ preview, onClose }: { preview: Preview; onClose: () => v
   const [sourceIndex, setSourceIndex] = useState(0);
   const [lookupFailed, setLookupFailed] = useState(false);
   const { lookup, sources } = preview;
-  const playbackSources = sources.flatMap((path) => /\.mp4$/i.test(path)
-    ? [path, path.replace(/\.mp4$/i, ".preview-h264.mp4")]
-    : [path]);
-  const source = ready && !lookupFailed ? playbackSources[sourceIndex] : undefined;
+  const source = ready && !lookupFailed ? sources[sourceIndex] : undefined;
+  const original = source ?? (ready && !lookupFailed ? sources[0] : undefined);
 
   function tryNextSource() {
     // Ignore late events from a video element that has already been replaced.
@@ -93,9 +91,13 @@ function VideoPreview({ preview, onClose }: { preview: Preview; onClose: () => v
         ) : (
           <p className="sm-video-preview__message" role="status">
             {sources.length && !ready ? "Loading local video…" :
-              "This video can’t play. The local copy may have been removed or may be unavailable."}
+              original ? "This browser could not play the original video. Download it and open it in an HEVC-capable player such as VLC. If the download fails, the local file may already have been removed." :
+              "The original local video is no longer available."}
           </p>
         )}
+        {original && <p>
+          <a className="sm-q-button" href={original} download>Download original video</a>
+        </p>}
       </div>
     </dialog>
   );

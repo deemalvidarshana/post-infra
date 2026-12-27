@@ -36,6 +36,7 @@ namespace Smapi.API.Models
     {
         public const string Pending = "pending";
         public const string Deferred = "deferred";
+        public const string ScheduleMediaReady = "schedule_media_ready";
         public const string Deleted = "deleted";
         public const string Retained = "retained";
 

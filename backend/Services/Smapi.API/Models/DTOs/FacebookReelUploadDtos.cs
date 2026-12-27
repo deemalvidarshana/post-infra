@@ -16,7 +16,7 @@ namespace Smapi.API.Models.DTOs
         [Required, MaxLength(256)]
         public string OperatorPassword { get; set; } = string.Empty;
 
-        public bool AutoDeleteLocalCopy { get; set; }
+        public bool AutoDeleteLocalCopy { get; set; } = true;
 
         [Required, MinLength(1), MaxLength(100)]
         public int[] JobIds { get; set; } = Array.Empty<int>();
