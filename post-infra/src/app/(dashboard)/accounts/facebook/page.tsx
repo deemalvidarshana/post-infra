@@ -49,6 +49,12 @@ interface FacebookPageStorageStatsApi {
 }
 
 const FAVORITES_STORAGE_KEY = 'post-infra:facebook-page-favorites:v1';
+const ROW_TOOLS = [
+  ['queue', 'queue_play_next', 'Upload Queue'],
+  ['comments', 'forum', 'Auto Replies'],
+  ['apify', 'travel_explore', 'Reels Scraper']
+] as const;
+const DETAIL_TOOLS = [...ROW_TOOLS, ['rednote', 'download', 'RedNote Downloader'] as const];
 
 export default function FacebookAccountsPage() {
   const [userId, setUserId] = useState('');
@@ -382,7 +388,8 @@ export default function FacebookAccountsPage() {
                   <th scope="col">Page ID</th>
                   <th scope="col">Meta App</th>
                   <th scope="col" className="sm-directory-upcoming" title="Future videos in the local queue plus videos confirmed as scheduled on Facebook">Upcoming</th>
-                  <th scope="col">Storage</th>
+                  <th scope="col" className="sm-directory-storage">Storage</th>
+                  <th scope="col" className="sm-directory-actions">Actions</th>
                 </tr></thead>
                 <tbody>
                   {orderedPages.map((page) => {
@@ -418,6 +425,16 @@ export default function FacebookAccountsPage() {
                           {scheduledCountsReady ? stats?.futureScheduledCount ?? 0 : <span title="Upcoming count unavailable">–</span>}
                         </td>
                         <td className="tabular-nums sm-directory-storage">{formatStorageGb(stats?.storageBytes ?? 0)}</td>
+                        <td className="sm-directory-actions">
+                          <div className="sm-directory-action-links" role="group" aria-label={"Actions for " + page.name}>
+                            {ROW_TOOLS.map(([route, icon, title]) => (
+                              <Link key={route} href={pageToolHref(page, route, userId)} title={title} prefetch={false}
+                                aria-label={title + " for " + page.name} onClick={(event) => event.stopPropagation()}>
+                                <FacebookToolIcon icon={icon} />
+                              </Link>
+                            ))}
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
@@ -456,12 +473,7 @@ export default function FacebookAccountsPage() {
             <section className="sm-fb-group" aria-labelledby="sm-publishing-heading">
               <h3 id="sm-publishing-heading">Page tools</h3>
               <div className="sm-fb-tools">
-                {([
-                  ['queue', 'queue_play_next', 'Upload Queue'],
-                  ['comments', 'forum', 'Auto Replies'],
-                  ['apify', 'travel_explore', 'Reels Scraper'],
-                  ['rednote', 'download', 'RedNote Downloader']
-                ] as const).map(([route, icon, title]) => (
+                {DETAIL_TOOLS.map(([route, icon, title]) => (
                   <Link key={route} href={pageToolHref(page, route, userId)}><FacebookToolIcon icon={icon} /><span>{title}</span><span aria-hidden="true" className="sm-fb-arrow">›</span></Link>
                 ))}
               </div>

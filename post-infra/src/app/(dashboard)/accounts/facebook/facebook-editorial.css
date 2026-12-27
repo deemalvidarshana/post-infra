@@ -84,3 +84,24 @@
 /* Keep short viewports scrollable without painting a scrollbar over the form. */
 .sm-fb-page-dialog, .sm-fb-page-dialog textarea { scrollbar-width:none; }
 .sm-fb-page-dialog::-webkit-scrollbar, .sm-fb-page-dialog textarea::-webkit-scrollbar { display:none; }
+
+.sm-editorial-facebook .sm-account-directory :is(.sm-directory-storage,.sm-directory-actions) {text-align:right;}
+.sm-editorial-facebook .sm-account-directory th.sm-directory-storage {font-family:inherit;}
+.sm-editorial-facebook .sm-account-directory .sm-directory-actions {width:1%;}
+.sm-directory-action-links {display:inline-flex;gap:4px;vertical-align:middle;}
+.sm-directory-action-links a {display:grid;place-items:center;width:34px;height:36px;flex:none;border:1px solid var(--sm-line);border-radius:6px;background:var(--fb-paper);color:var(--sm-accent);}
+.sm-directory-action-links a:hover {background:var(--sm-soft);border-color:var(--sm-accent);}
+@media(max-width:520px) {
+  .sm-editorial-facebook .sm-account-directory :is(td,th) {padding-inline:5px;}
+  .sm-editorial-facebook .sm-account-directory thead th {font-size:10px;}
+  .sm-editorial-facebook .sm-directory-page-cell {gap:3px;}
+  .sm-editorial-facebook .sm-directory-name {font-size:12px;}
+  .sm-editorial-facebook .sm-directory-star {width:24px;min-height:36px;}
+  .sm-directory-action-links {gap:3px;}
+  .sm-directory-action-links a {width:35px;height:40px;}
+}
+.sm-editorial-facebook .sm-account-directory {container-type:inline-size;container-name:fb-page-table;}
+@container fb-page-table (max-width:620px) {
+  .sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(2),
+  .sm-editorial-facebook .sm-account-directory :is(th,td):nth-child(3) {display:none;}
+}
