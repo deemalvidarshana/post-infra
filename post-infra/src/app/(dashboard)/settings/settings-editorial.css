@@ -263,5 +263,8 @@
 .sm-fb-import-choice span {display:grid;min-width:0;overflow-wrap:anywhere;font-size:13px;}
 .sm-fb-import-choice small,.sm-fb-import-status,.sm-fb-import-footer small {color:var(--sm-muted);font-size:12px;}
 .sm-fb-import-status {max-width:45%;text-align:right;}
+.sm-fb-import-status:has(.sm-fb-import-reconnect) {display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;}
+.sm-fb-import-reconnect {min-height:32px;padding:4px 9px;white-space:nowrap;}
+.sm-fb-import-reconnect:disabled {opacity:.55;cursor:not-allowed;}
 .sm-fb-import-footer {justify-content:space-between;}
 .sm-fb-import-buttons :disabled,.sm-fb-import-footer :disabled {opacity:.55;cursor:not-allowed;}

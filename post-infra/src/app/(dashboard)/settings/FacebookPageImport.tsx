@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FacebookImportError, getConnectedIds, listManagedPages } from './facebook-import-graph';
+import { FacebookImportError, getConnectedIds, hasPublishPermissions, listManagedPages, reconnectFacebookPage } from './facebook-import-graph';
 import type { ImportableFacebookPage } from './facebook-import-graph';
 
 const MAX_SELECTION = 20;
@@ -12,7 +12,9 @@ export default function FacebookPageImport() {
   const [existing, setExisting] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [failures, setFailures] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<'fetch' | 'connect' | null>(null);
+  const [busy, setBusy] = useState<'fetch' | 'connect' | 'reconnect' | null>(null);
+  const [publishPermissions, setPublishPermissions] = useState<Promise<boolean> | null>(null);
+  const [reconnectingId, setReconnectingId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const transientTokens = useRef(new Map<string, string>());
   const operation = useRef<AbortController | null>(null);
@@ -21,6 +23,7 @@ export default function FacebookPageImport() {
 
   function clearResults() {
     transientTokens.current.clear();
+    setPublishPermissions(null);
     setPages(null); setExisting(new Set()); setSelected(new Set()); setFailures(new Set()); setNotice('');
   }
 
@@ -39,6 +42,10 @@ export default function FacebookPageImport() {
       const connected = await getConnectedIds(controller.signal);
       if (controller.signal.aborted) return;
       transientTokens.current = list.tokens;
+      if (list.pages.some(page => connected.has(page.id) && page.hasToken && page.canPublish)) {
+        // This permission check is only used for Reconnect; it can't block a normal import.
+        setPublishPermissions(hasPublishPermissions(submitted, AbortSignal.any([controller.signal, AbortSignal.timeout(10000)])));
+      }
       setPages(list.pages); setExisting(connected); setToken('');
       setNotice(list.pages.length ? 'Choose the Pages you want to connect.'
         : 'Meta returned no Pages. Check the account, pages_show_list permission, and Page access.');
@@ -87,6 +94,29 @@ export default function FacebookPageImport() {
     }
   }
 
+  async function reconnect(page: ImportableFacebookPage) {
+    if (operation.current || !existing.has(page.id)) return;
+    const pageToken = transientTokens.current.get(page.id);
+    if (!pageToken) return;
+    const controller = new AbortController(); operation.current = controller;
+    setBusy('reconnect'); setReconnectingId(page.id); setNotice('');
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]);
+    try {
+      if (!page.canPublish || !(await publishPermissions)) {
+        setNotice('Token not replaced. Use a fresh User Token with pages_read_engagement, pages_manage_posts and pages_show_list, and allow this Page to create content.');
+        return;
+      }
+      await reconnectFacebookPage(page.id, pageToken, signal);
+      transientTokens.current.delete(page.id);
+      setNotice(page.name + ' reconnected. Existing videos and schedules were not changed.');
+    } catch (error) {
+      if (!controller.signal.aborted) setNotice(error instanceof FacebookImportError ? error.message
+        : 'Could not confirm the token update. Check the saved Page before retrying.');
+    } finally {
+      if (operation.current === controller) { operation.current = null; setBusy(null); setReconnectingId(null); }
+    }
+  }
+
   function toggle(id: string) {
     setSelected(current => {
       const next = new Set(current);
@@ -122,12 +152,20 @@ export default function FacebookPageImport() {
                 onChange={() => toggle(page.id)} />
                 <span><strong>{page.name}</strong><small>{page.id}</small></span>
               </label>
-              <span className="sm-fb-import-status">{connected ? 'Connected' : failures.has(page.id) ? 'Connect failed' : !page.hasToken ? 'No Page token' : page.canPublish ? 'Token ready' : 'Token ready · check publish access'}</span>
+              <div className="sm-fb-import-status">
+                <span>{connected ? 'Connected' : failures.has(page.id) ? 'Connect failed' : !page.hasToken ? 'No Page token' : page.canPublish ? 'Token ready' : 'Token ready · check publish access'}</span>
+                {connected && transientTokens.current.has(page.id) && (
+                  <button type="button" className="sm-settings-button sm-fb-import-reconnect" disabled={!!busy}
+                    aria-label={'Reconnect ' + page.name} onClick={() => void reconnect(page)}>
+                    {reconnectingId === page.id ? 'Reconnecting…' : 'Reconnect'}
+                  </button>
+                )}
+              </div>
             </li>;
           })}
         </ul>
         <div className="sm-fb-import-footer">
-          <small>Existing connections are skipped. Select up to {MAX_SELECTION} Pages at a time.</small>
+          <small>Use Reconnect to update a saved Page token. Select up to {MAX_SELECTION} Pages at a time.</small>
           <button type="button" className="sm-settings-button sm-settings-primary" disabled={!selected.size || !!busy} onClick={connectSelected}>
             {busy === 'connect' ? 'Connecting…' : 'Connect selected (' + selected.size + ')'}
           </button>

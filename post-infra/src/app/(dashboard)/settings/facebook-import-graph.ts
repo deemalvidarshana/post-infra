@@ -47,3 +47,42 @@ export async function getConnectedIds(signal: AbortSignal, request: typeof fetch
   if (!Array.isArray(data.pageIds) || !data.pageIds.every(isGraphPageId)) throw new FacebookImportError('Could not verify connected Pages. Nothing was changed.');
   return new Set<string>(data.pageIds);
 }
+
+export async function hasPublishPermissions(token: string, signal: AbortSignal, request: typeof fetch = fetch) {
+  try {
+    const response = await request('https://graph.facebook.com/v27.0/me/permissions', {
+      headers: { Authorization: 'Bearer ' + token }, signal, credentials: 'omit',
+      redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+    });
+    const result: { data?: { permission?: string; status?: string }[] } = await response.json();
+    if (!response.ok || !Array.isArray(result.data)) return false;
+    const grants = new Set(result.data.filter(x => x?.status === 'granted').map(x => x.permission));
+    return ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'].every(x => grants.has(x));
+  } catch { return false; }
+}
+
+export async function reconnectFacebookPage(pageId: string, accessToken: string, signal: AbortSignal, request: typeof fetch = fetch) {
+  if (!isGraphPageId(pageId) || !accessToken) throw new FacebookImportError('No new Page token is available. Load Pages again.');
+  const params = new URLSearchParams({ view: 'reconnect', pageId });
+  const lookup = await request('/api/smapi/Pages/facebook?' + params, { signal, cache: 'no-store' });
+  if (lookup.status === 409) throw new FacebookImportError('This Page has multiple saved connections. Update the intended connection from Facebook Pages instead.');
+  if (!lookup.ok) throw new FacebookImportError('Could not verify the saved Page. No token was replaced.');
+  const page = await lookup.json();
+  if (page?.pageId !== pageId || !Number.isSafeInteger(page.id) || page.id < 1
+      || typeof page.userId !== 'string' || !page.userId.trim()
+      || typeof page.pageName !== 'string' || !page.pageName.trim()) {
+    throw new FacebookImportError('Could not verify the saved Page. No token was replaced.');
+  }
+  // Keep the same saved record, owner and metadata. Use the same edit route as Facebook Pages.
+  const response = await request('/api/smapi/Pages/facebook/' + page.id, {
+    method: 'PUT', signal, cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      userId: page.userId, pageId, pageName: page.pageName,
+      category: page.category, avatarUrl: page.avatarUrl, facebookMetaAppId: page.facebookMetaAppId, accessToken,
+    }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success !== true) {
+    throw new FacebookImportError('Could not confirm the token update. Check the saved Page before retrying.');
+  }
+}

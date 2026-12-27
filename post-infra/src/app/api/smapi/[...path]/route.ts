@@ -58,6 +58,19 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
   const incomingUrl = new URL(request.url);
   const pageIdsOnly = request.method === 'GET' && path.toLowerCase() === 'pages/facebook'
     && incomingUrl.searchParams.get('view') === 'ids';
+  const reconnectView = request.method === 'GET' && path.toLowerCase() === 'pages/facebook'
+    && incomingUrl.searchParams.get('view') === 'reconnect';
+  const reconnectId = reconnectView ? incomingUrl.searchParams.get('pageId') : null;
+  const privateHeaders = { 'Cache-Control': 'no-store' };
+  if (reconnectView) {
+    if (!/(^|;\s*)auth_token=[^;\s]+/.test(request.headers.get('cookie') ?? '')) {
+      return NextResponse.json({ success: false }, { status: 401, headers: privateHeaders });
+    }
+    if (!reconnectId || !/^[0-9]{1,30}$/.test(reconnectId)) {
+      return NextResponse.json({ success: false }, { status: 400, headers: privateHeaders });
+    }
+    incomingUrl.search = '';
+  }
   if (pageIdsOnly) incomingUrl.searchParams.delete('view');
 
   const targetUrl = `${SMAPI_BASE_URL.replace(/\/$/, "")}/${path}${incomingUrl.search}`;
@@ -73,6 +86,16 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
       signal: controller.signal,
     });
 
+    if (reconnectView) {
+      if (!response.ok) return NextResponse.json({ success: false }, { status: 502, headers: privateHeaders });
+      const rows: unknown = await response.json();
+      if (!Array.isArray(rows)) return NextResponse.json({ success: false }, { status: 502, headers: privateHeaders });
+      const matches = rows.filter(row => row && typeof row === 'object' && row.pageId === reconnectId);
+      if (matches.length !== 1) return NextResponse.json({ success: false }, { status: matches.length ? 409 : 404, headers: privateHeaders });
+      const { id, userId, pageId, pageName, category, avatarUrl, facebookMetaAppId } = matches[0];
+      // Deliberately do not forward any existing token or the raw backend record.
+      return NextResponse.json({ id, userId, pageId, pageName, category, avatarUrl, facebookMetaAppId }, { headers: privateHeaders });
+    }
     if (pageIdsOnly) {
       const headers = { 'Cache-Control': 'no-store' };
       if (!response.ok) return NextResponse.json({ success: false }, { status: response.status, headers });
@@ -92,7 +115,7 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
       headers: buildResponseHeaders(response.headers),
     });
   } catch (error) {
-    if (pageIdsOnly) return NextResponse.json({ success: false }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    if (pageIdsOnly || reconnectView) return NextResponse.json({ success: false }, { status: 502, headers: { "Cache-Control": "no-store" } });
     console.error("SMAPI proxy request failed", error);
 
     const detail = error instanceof Error ? error.message : "Unknown proxy error";
