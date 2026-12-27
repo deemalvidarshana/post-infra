@@ -652,7 +652,7 @@ export default function FacebookApifyPage() {
               </select>
             </label>
             <div className="sm-tool-toolbar-icons" role="group" aria-label="Scraper bulk actions">
-              <button type="button" className="sm-tool-button sm-tool-icon sm-tool-danger"
+              <button type="button" className="sm-tool-button sm-tool-primary sm-tool-icon"
                 onClick={handleStopVisibleDownloads}
                 disabled={isStoppingDownloads || stoppableLogPosts.length === 0}
                 aria-label={isStoppingDownloads ? 'Stopping downloads' : 'Stop downloads'}
@@ -674,7 +674,7 @@ export default function FacebookApifyPage() {
                   <span className="material-symbols-outlined" aria-hidden="true">download</span>
                 )}
               </button>
-              <button type="button" className="sm-tool-button sm-tool-icon sm-tool-danger"
+              <button type="button" className="sm-tool-button sm-tool-primary sm-tool-icon"
                 onClick={handleDeleteAllPosts}
                 disabled={isLoading || scrapedPosts.length === 0}
                 aria-label="Delete all" title="Delete all">
