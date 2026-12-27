@@ -1,6 +1,5 @@
-import Image from 'next/image';
+import AuthBackdrop from './AuthBackdrop';
 import type { ReactNode } from 'react';
-import photo from './auth-countryside.webp';
 import './auth.css';
 
 export default function AuthFrame({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
@@ -19,10 +18,7 @@ export default function AuthFrame({ title, intro, children }: { title: string; i
           <div className="sm-auth-foot">© Post-Infra · Social Operations</div>
         </div>
       </section>
-      <aside className="sm-auth-visual" aria-hidden="true">
-        <Image src={photo} alt="" fill preload sizes="(max-width: 760px) 1px, 50vw" />
-
-      </aside>
+      <AuthBackdrop />
     </div>
   );
 }
