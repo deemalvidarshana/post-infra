@@ -9,12 +9,30 @@ jobs:
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 18
+    services:
+      favorites-test-db:
+        image: postgres:16
+        env:
+          POSTGRES_DB: favorites_test
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixture -d favorites_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Verify tenant data isolation
         run: dotnet run --project tests/SmapiLikeHarness/SmapiLikeHarness.csproj -- --tenant-scope-only
+      - name: Verify synced Facebook Page favorites
+        env:
+          ConnectionStrings__FavoritesTest: Host=127.0.0.1;Port=55432;Database=favorites_test;Username=fixture;Password=fixture
+        run: dotnet run --project tests/SmapiLikeHarness/SmapiLikeHarness.csproj -- --page-favorites-only
       - name: Publish backend binaries
         shell: bash
         run: |

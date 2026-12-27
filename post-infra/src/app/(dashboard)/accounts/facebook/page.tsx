@@ -2,6 +2,7 @@
 
 import './facebook-editorial.css';
 import { getPageFormIdentity } from './page-form-identity';
+import { legacyFavoriteCandidates, retireLegacyFavorites, readLegacyFavorites } from './page-favorite-import';
 import Link from 'next/link';
 import Cookies from 'js-cookie';
 import { Star } from 'lucide-react';
@@ -49,7 +50,7 @@ interface FacebookPageStorageStatsApi {
   futureScheduledCount?: number;
 }
 
-const FAVORITES_STORAGE_KEY = 'post-infra:facebook-page-favorites:v1';
+const FAVORITES_API = '/api/smapi/FacebookPageFavorites';
 const ROW_TOOLS = [
   ['queue', 'queue_play_next', 'Upload Queue'],
   ['comments', 'forum', 'Auto Replies'],
@@ -60,24 +61,44 @@ const DETAIL_TOOLS = [...ROW_TOOLS, ['rednote', 'download', 'RedNote Downloader'
 export default function FacebookAccountsPage() {
   const [userId, setUserId] = useState('');
   const [pages, setPages] = useState<FBPage[]>([]);
-  const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
-  const favoritesRef = useRef(favorites);
+  const [favorites, setFavorites] = useState<Set<number>>(() => new Set());
+  const [favoritesLoaded, setFavoritesLoaded] = useState(false);
+  const [favoritePending, setFavoritePending] = useState(false);
+  const [favoriteError, setFavoriteError] = useState('');
+  const [favoritesRetry, setFavoritesRetry] = useState(0);
+  const mutationInFlight = useRef(false);
   const orderedPages = [...pages].sort((a, b) =>
-    Number(favorites.has(favoriteKey(b))) - Number(favorites.has(favoriteKey(a)))
+    Number(favorites.has(b.databaseId)) - Number(favorites.has(a.databaseId))
   );
 
-  function toggleFavorite(page: FBPage) {
-    const key = favoriteKey(page);
-    const next = new Set(favoritesRef.current);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
+  async function toggleFavorite(page: FBPage) {
+    if (!favoritesLoaded || mutationInFlight.current) return;
+    const sessionAtRequest = Cookies.get('auth_token');
+    const isFavorite = !favorites.has(page.databaseId);
+    mutationInFlight.current = true;
+    setFavoritePending(true);
+    setFavoriteError('');
     try {
-      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify([...next]));
+      const response = await fetch(FAVORITES_API + '/' + page.databaseId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isFavorite }),
+      });
+      if (!response.ok) throw new Error('Could not save favorite');
+      if (Cookies.get('auth_token') !== sessionAtRequest) return;
+      setFavorites(current => {
+        const next = new Set(current);
+        if (isFavorite) next.add(page.databaseId);
+        else next.delete(page.databaseId);
+        return next;
+      });
     } catch {
-      // Preferences still work for the current tab if storage is unavailable.
+      if (Cookies.get('auth_token') === sessionAtRequest)
+        setFavoriteError('Could not save the favorite. Try again.');
+    } finally {
+      mutationInFlight.current = false;
+      setFavoritePending(false);
     }
-    favoritesRef.current = next;
-    setFavorites(next);
   }
   const [selectedPageKey, setSelectedPageKey] = useState<string | null>(null);
   const detailRef = useRef<HTMLElement | null>(null);
@@ -190,29 +211,46 @@ export default function FacebookAccountsPage() {
   }, [fetchPages, userId]);
 
   useEffect(() => {
-    function refreshFavorites() {
-      let values: unknown;
+    if (pages.length === 0) return;
+    const abort = new AbortController();
+    const sessionAtRequest = Cookies.get('auth_token');
+    const current = () => !abort.signal.aborted && Cookies.get('auth_token') === sessionAtRequest;
+
+    async function loadFavorites() {
+      if (!current()) return;
+      setFavoritesLoaded(false);
+      setFavoriteError('');
       try {
-        values = JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]');
+        const candidates = legacyFavoriteCandidates(pages, readLegacyFavorites());
+        const init: RequestInit = { cache: 'no-store', signal: abort.signal };
+        let response: Response | undefined;
+        for (let offset = 0; offset < candidates.length; offset += 200) {
+          if (!current()) return;
+          const batch = candidates.slice(offset, offset + 200);
+          response = await fetch(FAVORITES_API + '/import', {
+            ...init,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pageRecordIds: batch.map(item => item.id) }),
+          });
+          if (!response.ok) throw new Error('Could not import favorites');
+        }
+        if (!response) response = await fetch(FAVORITES_API, init);
+        if (!response.ok) throw new Error('Could not load favorites');
+        const data: { pageRecordIds?: number[] } = await response.json();
+        if (!Array.isArray(data.pageRecordIds)) throw new Error('Invalid favorites response');
+        if (!current()) return;
+        retireLegacyFavorites(candidates.map(item => item.key));
+        setFavorites(new Set(data.pageRecordIds));
+        setFavoritesLoaded(true);
       } catch {
-        values = [];
+        if (current()) setFavoriteError('Could not load synced favorites.');
       }
-      const next = new Set(Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
-      favoritesRef.current = next;
-      setFavorites(next);
     }
 
-    function handleStorage(event: StorageEvent) {
-      if (event.key === FAVORITES_STORAGE_KEY || event.key === null) refreshFavorites();
-    }
-
-    const timer = window.setTimeout(refreshFavorites, 0);
-    window.addEventListener('storage', handleStorage);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
+    const start = window.setTimeout(loadFavorites, 0);
+    return () => { window.clearTimeout(start); abort.abort(); };
+  }, [pages, favoritesRetry]);
 
   const { pageId: modalPageId, ownerId: modalOwnerId } = getPageFormIdentity(formData.pageId, editingPage);
   const modalAppsReady = !!modalOwnerId && modalMetaApps.owner === modalOwnerId;
@@ -392,6 +430,9 @@ export default function FacebookAccountsPage() {
           {message && <p className="sm-fb-message" role="status">{message}</p>}
           <section className="sm-account-index" aria-label="Connected pages">
 
+          {favoriteError && <p className="sm-empty-copy" role="status">
+            {favoriteError}{!favoritesLoaded && <> <button type="button" onClick={() => setFavoritesRetry(value => value + 1)}>Retry</button></>}
+          </p>}
           {pages.length ? (
             <div className="sm-account-directory">
               <table>
@@ -406,7 +447,7 @@ export default function FacebookAccountsPage() {
                 <tbody>
                   {orderedPages.map((page) => {
                     const key = pageSelectionKey(page);
-                    const isFavorite = favorites.has(favoriteKey(page));
+                    const isFavorite = favorites.has(page.databaseId);
                     const stats = pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)];
                     const isSelected = activePage != null && pageSelectionKey(activePage) === key;
                     return (
@@ -417,11 +458,12 @@ export default function FacebookAccountsPage() {
                               type="button"
                               className="sm-directory-star"
                               aria-pressed={isFavorite}
+                              aria-disabled={!favoritesLoaded || favoritePending}
                               aria-label={`Favorite ${page.name}`}
                               title={isFavorite ? 'Remove favorite' : 'Add favorite'}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                toggleFavorite(page);
+                                void toggleFavorite(page);
                               }}
                             >
                               <Star size={15} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -654,10 +696,6 @@ function metaAppsHref(userId: string) {
   return trimmedUserId
     ? `/accounts/facebook/meta-apps?userId=${encodeURIComponent(trimmedUserId)}`
     : '/accounts/facebook/meta-apps';
-}
-
-function favoriteKey(page: FBPage) {
-  return JSON.stringify([page.userId, page.pageId]);
 }
 
 function pageSelectionKey(page: FBPage) {

@@ -6,6 +6,12 @@ using Smapi.API.Data;
 using Smapi.API.Models;
 using Smapi.API.Services;
 
+if (args.Contains("--page-favorites-only"))
+{
+    await FacebookPageFavoritesHarness.RunAsync();
+    return;
+}
+
 if (args.Contains("--page-upcoming-only"))
 {
     await FacebookPageUpcomingHarness.RunAsync();

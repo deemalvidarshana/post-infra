@@ -11,6 +11,7 @@ namespace Smapi.API.Data
         }
 
         public DbSet<FacebookPage> FacebookPages { get; set; }
+        public DbSet<FacebookPageFavorite> FacebookPageFavorites { get; set; }
         public DbSet<FacebookMetaApp> FacebookMetaApps { get; set; }
         public DbSet<FacebookPostUrl> FacebookPostUrls { get; set; }
         public DbSet<FacebookReelUploadJob> FacebookReelUploadJobs { get; set; }
@@ -103,6 +104,11 @@ namespace Smapi.API.Data
             modelBuilder.Entity<GeminiSetting>().HasQueryFilter(row => !HasAccountScope || ProviderOwnerIds.Contains(row.UserId));
             modelBuilder.Entity<RedNoteCaptionPrompt>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
             
+            modelBuilder.Entity<FacebookPageFavorite>(entity =>
+            {
+                entity.HasKey(row => new { row.AccountId, row.PageOwnerId, row.PageId });
+            });
+
             modelBuilder.Entity<FacebookPage>(entity =>
             {
                 entity.HasIndex(e => new { e.UserId, e.PageId }).IsUnique();

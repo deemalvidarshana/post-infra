@@ -327,6 +327,25 @@ namespace Smapi.API.Migrations
                     b.ToTable("FacebookPages");
                 });
 
+            modelBuilder.Entity("Smapi.API.Models.FacebookPageFavorite", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PageOwnerId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PageId")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsFavorite")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("AccountId", "PageOwnerId", "PageId");
+
+                    b.ToTable("FacebookPageFavorites");
+                });
+
             modelBuilder.Entity("Smapi.API.Models.FacebookPostUrl", b =>
                 {
                     b.Property<int>("Id")
