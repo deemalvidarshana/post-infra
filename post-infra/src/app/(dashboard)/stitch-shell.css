@@ -32,6 +32,7 @@
   .sm-mobile-brand strong {font:600 23px/1 "Crimson Pro",Georgia,serif;}
   .sm-mobile-brand span {font:400 10px/1.4 "PT Sans",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#bfd0c6;}
   .sm-mobile-menu-button {width:44px;height:44px;flex:none;display:grid;place-items:center;color:#f0f6f1;border:1px solid #365549;border-radius:6px;}
+  .sm-mobile-topbar > .sm-mobile-menu-button {margin-inline-start:auto;}
   .sm-mobile-menu-button:hover {background:var(--sm-active);}
   .sm-mobile-menu-button:focus-visible {outline-color:#a8d7c3;}
   .sm-mobile-drawer[open] {display:block;position:fixed;inset:0;width:100%;height:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;}

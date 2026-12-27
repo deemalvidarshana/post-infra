@@ -102,11 +102,11 @@ export const Sidebar = () => {
   return (
     <>
       <header className="sm-mobile-topbar">
+        <div className="sm-mobile-brand"><PostInfraMark /><div><strong>Post-Infra</strong><span>Social Operations</span></div></div>
         <button type="button" className="sm-mobile-menu-button" aria-label="Open navigation"
           aria-haspopup="dialog" aria-expanded={isDrawerOpen} aria-controls="sm-mobile-drawer" onClick={openDrawer}>
           <MobileRailIcon />
         </button>
-        <div className="sm-mobile-brand"><PostInfraMark /><div><strong>Post-Infra</strong><span>Social Operations</span></div></div>
       </header>
 
       <dialog ref={mobileDrawer} id="sm-mobile-drawer" className="sm-mobile-drawer"
