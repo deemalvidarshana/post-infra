@@ -1,7 +1,9 @@
 "use client";
 
 import './apify-editorial.css';
+import '../queue/queue-editorial.css';
 import '../acquisition-workbench.css';
+import { AcquisitionLedgerIcon } from '../acquisition-ledger-icon';
 import { AcquisitionTabs } from '../acquisition-tabs';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -686,26 +688,35 @@ export default function FacebookApifyPage() {
 
         {visibleLogPosts.length > 0 ? (
           <div className="sm-tool-result-list">
-            <div role="table" aria-label="Scraper results">
-            <div role="row" className="sm-tool-ledger-head">
+            <div role="table" className="sm-ql-table" aria-label="Scraper results">
+            <div role="row" className="sm-ql-row sm-ql-columns">
               <span role="columnheader">Video</span>
-              <span role="columnheader">Caption</span>
-              <span role="columnheader">Local Download</span>
+              <span role="columnheader">Status</span>
               <span role="columnheader">Posted</span>
+              <span role="columnheader">Caption</span>
               <span role="columnheader">Actions</span>
             </div>
             {visibleLogPosts.slice(displayedLogPage * logPageSize, (displayedLogPage + 1) * logPageSize).map((post) => (
-              <div key={post.id} role="row" className="sm-tool-ledger-row">
-                <div role="cell" data-label="Video" className="sm-tool-source min-w-0 flex items-center gap-3">
-                  <span className={`material-symbols-outlined text-sm ${isTikTokPost(post) ? 'text-pink-300' : 'text-blue-400'}`}>
-                    {isTikTokPost(post) ? 'music_note' : 'link'}
-                  </span>
-                  <span className={`inline-flex rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${platformBadgeClass(post)}`}>
-                    {platformDisplay(post)}
-                  </span>
+              <div key={post.id} role="row" className="sm-ql-row sm-ql-data">
+                <div role="cell" data-label="Video" className="sm-ql-video">
+                  <span className="sm-ql-video-icon"><AcquisitionLedgerIcon kind="video" /></span>
+                  <strong title={platformDisplay(post)}>#{post.id}<span className="sr-only"> {platformDisplay(post)}</span></strong>
                 </div>
-                <div role="cell" data-label="Caption" className="sm-tool-caption min-w-0 text-xs text-neutral-400">
-                  <span className="line-clamp-2">{post.caption || '-'}</span>
+                <div role="cell" data-label="Status">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="sm-ql-badge" data-status={post.downloadBlock === 'FacebookManaged' ? 'Sent to Facebook' : post.downloadBlock || post.s3UploadStatus}>
+                      {post.downloadBlock === 'FacebookManaged' ? 'Sent to Facebook' : post.downloadBlock || localStatusLabel(post.s3UploadStatus)}
+                    </span>
+                  </div>
+                  {post.s3Key && <span className="mt-1 block truncate text-[10px] text-neutral-500">{post.s3Key}</span>}
+                  {!post.downloadBlock && post.s3UploadError && <span className="mt-1 block line-clamp-1 text-[10px] text-red-300">{post.s3UploadError}</span>}
+                </div>
+                <span role="cell" data-label="Time" className="sm-ql-date">
+                  <small>Posted</small>
+                  {post.postCreatedAt ? <time dateTime={post.postCreatedAt}>{new Date(post.postCreatedAt).toLocaleDateString()}</time> : 'No date'}
+                </span>
+                <div role="cell" data-label="Caption" className="sm-ql-caption">
+                  <p>{post.caption || '-'}</p>
                   {isTikTokPost(post) && (
                     <div className="mt-2 flex flex-wrap gap-2 text-[10px] uppercase tracking-widest text-neutral-500">
                       {post.authorName && <span>{authorDisplay(post.authorName)}</span>}
@@ -722,21 +733,9 @@ export default function FacebookApifyPage() {
                     </div>
                   )}
                 </div>
-                <div role="cell" data-label="Local Download" className="min-w-0 text-xs text-neutral-400">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className={`inline-flex w-fit rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${s3StatusClass(post.downloadBlock || post.s3UploadStatus)}`}>
-                      {post.downloadBlock === 'FacebookManaged' ? 'Sent to Facebook' : post.downloadBlock || localStatusLabel(post.s3UploadStatus)}
-                    </span>
-                  </div>
-                  {post.s3Key && <span className="mt-1 block truncate text-[10px] text-neutral-500">{post.s3Key}</span>}
-                  {!post.downloadBlock && post.s3UploadError && <span className="mt-1 block line-clamp-1 text-[10px] text-red-300">{post.s3UploadError}</span>}
-                </div>
-                <span role="cell" data-label="Posted" className="sm-tool-ledger-date">
-                  {post.postCreatedAt ? new Date(post.postCreatedAt).toLocaleDateString() : 'No date'}
-                </span>
-                <div role="cell" data-label="Actions" className="sm-tool-row-actions">
+                <div role="cell" data-label="Actions" className="sm-ql-actions">
                   {canQueueS3Upload(post) && (
-                    <button
+                    <button className="sm-q-button sm-ql-icon-button"
                       type="button"
                       onClick={() => handleUploadSingleVideoToS3(post)}
                       disabled={uploadingPostIdSet.has(post.id)}
@@ -746,12 +745,12 @@ export default function FacebookApifyPage() {
                       {uploadingPostIdSet.has(post.id) ? (
                         <span className="h-3.5 w-3.5 rounded-full border-2 border-blue-200/30 border-t-blue-200 animate-spin" />
                       ) : (
-                        <span className="material-symbols-outlined" aria-hidden="true">{post.s3UploadStatus === 'Failed' ? 'refresh' : 'download'}</span>
+                        <AcquisitionLedgerIcon kind={post.s3UploadStatus === 'Failed' ? 'retry' : 'download'} />
                       )}
                     </button>
                   )}
                   {canStopLocalDownload(post.s3UploadStatus) && (
-                    <button
+                    <button className="sm-q-button sm-ql-icon-button"
                       type="button"
                       onClick={() => handleStopSingleDownload(post)}
                       disabled={stoppingPostIdSet.has(post.id)}
@@ -761,27 +760,27 @@ export default function FacebookApifyPage() {
                       {stoppingPostIdSet.has(post.id) ? (
                         <span className="h-3.5 w-3.5 rounded-full border-2 border-red-200/30 border-t-red-200 animate-spin" />
                       ) : (
-                        <span className="material-symbols-outlined" aria-hidden="true">stop_circle</span>
+                        <AcquisitionLedgerIcon kind="stop" />
                       )}
                     </button>
                   )}
-                  <button type="button" onClick={() => handleViewUploadedVideo(post)}
+                  <button className="sm-q-button sm-ql-icon-button" type="button" onClick={() => handleViewUploadedVideo(post)}
                     disabled={!isLocallyDownloaded(post.s3UploadStatus) || viewingPostId === post.id}
                     aria-label="View local video" title="View local video">
                     {viewingPostId === post.id ? (
                       <span className="h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
                     ) : (
-                      <span className="material-symbols-outlined" aria-hidden="true">play_circle</span>
+                      <AcquisitionLedgerIcon kind="play" />
                     )}
                   </button>
-                  <button type="button" onClick={() => {
+                  <button className="sm-q-button sm-ql-icon-button sm-ql-danger" type="button" onClick={() => {
                     if (window.confirm('Delete this scraped video entry?')) void handleDeletePost(post);
                   }} aria-label="Delete row" title="Delete row">
-                    <span className="material-symbols-outlined" aria-hidden="true">delete</span>
+                    <AcquisitionLedgerIcon kind="delete" />
                   </button>
-                  <a href={post.permalinkUrl} target="_blank" rel="noopener noreferrer"
+                  <a className="sm-q-button sm-ql-icon-button sm-ql-source-icon" href={post.permalinkUrl} target="_blank" rel="noopener noreferrer"
                     aria-label="Open source video" title="Open source video">
-                    <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+                    <AcquisitionLedgerIcon kind="link" />
                   </a>
                 </div>
               </div>
@@ -848,11 +847,6 @@ function isTikTokPost(post: ScrapedPost) {
   return platformValue(post) === 'tiktok';
 }
 
-function platformBadgeClass(post: ScrapedPost) {
-  return isTikTokPost(post)
-    ? 'border border-pink-400/20 bg-pink-500/10 text-pink-200'
-    : 'border border-blue-400/20 bg-blue-500/10 text-blue-200';
-}
 
 function metricLabel(label: string, value?: number) {
   if (typeof value !== 'number') {
@@ -899,23 +893,6 @@ function canStopLocalDownload(status?: string) {
   return status === 'Queued' || status === 'Downloading' || status === 'Uploading';
 }
 
-function s3StatusClass(status?: string) {
-  switch (status) {
-    case 'Downloaded':
-    case 'Uploaded':
-      return 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20';
-    case 'Queued':
-    case 'Downloading':
-    case 'Uploading':
-      return 'bg-blue-500/10 text-blue-300 border border-blue-500/20';
-    case 'Failed':
-      return 'bg-red-500/10 text-red-300 border border-red-500/20';
-    case 'Cancelled':
-      return 'bg-amber-500/10 text-amber-300 border border-amber-500/20';
-    default:
-      return 'bg-zinc-500/10 text-zinc-300 border border-zinc-500/20';
-  }
-}
 
 function isLocallyDownloaded(status?: string) {
   return status === 'Downloaded' || status === 'Uploaded';

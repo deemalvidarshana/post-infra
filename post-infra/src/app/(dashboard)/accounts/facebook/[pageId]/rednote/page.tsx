@@ -1,7 +1,9 @@
 "use client";
 
 import './rednote-editorial.css';
+import '../queue/queue-editorial.css';
 import '../acquisition-workbench.css';
+import { AcquisitionLedgerIcon } from '../acquisition-ledger-icon';
 import { AcquisitionTabs } from '../acquisition-tabs';
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -577,33 +579,41 @@ export default function RedNoteDownloaderPage() {
         </div>
 
         <div className="sm-tool-result-list">
-          <div role="table" aria-label="RedNote download queue">
-          <div role="row" className="sm-tool-ledger-head">
-              <span role="columnheader">Caption</span>
+          <div role="table" className="sm-ql-table" aria-label="RedNote download queue">
+          <div role="row" className="sm-ql-row sm-ql-columns">
+              <span role="columnheader">Video</span>
               <span role="columnheader">Status</span>
-              <span role="columnheader">Local File</span>
               <span role="columnheader">Queued</span>
+              <span role="columnheader">Local File</span>
+              <span role="columnheader">Caption</span>
               <span role="columnheader">Actions</span>
             </div>
 
           {downloads.length > 0 ? downloads.map((post) => (
-            <div key={post.id} role="row" className="sm-tool-ledger-row">
-              <div role="cell" data-label="Caption" className="sm-tool-caption min-w-0 text-sm leading-6 text-neutral-300 whitespace-normal break-words">
-                {post.caption || "Pending AI caption"}
+            <div key={post.id} role="row" className="sm-ql-row sm-ql-data">
+              <div role="cell" data-label="Video" className="sm-ql-video">
+                <span className="sm-ql-video-icon"><AcquisitionLedgerIcon kind="video" /></span>
+                <strong>#{post.id}</strong>
               </div>
-              <div role="cell" data-label="Status" className="flex min-w-0 items-center gap-2">
-                <span className={`inline-flex w-fit rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${statusClass(post.s3UploadStatus)}`}>
+              <div role="cell" data-label="Status">
+                <span className="sm-ql-badge" data-status={post.s3UploadStatus}>
                   {localStatusLabel(post.s3UploadStatus)}
                 </span>
               </div>
+              <span role="cell" data-label="Time" className="sm-ql-date">
+                <small>Queued</small>
+                <time dateTime={post.scrapedAt}>{formatDateTime(post.scrapedAt)}</time>
+              </span>
               <div role="cell" data-label="Local File" className="min-w-0 text-xs text-neutral-500">
                 <span className="line-clamp-1">{post.s3Key || "Pending"}</span>
                 {post.s3UploadError && <span className="mt-1 block line-clamp-1 text-red-300">{post.s3UploadError}</span>}
               </div>
-              <span role="cell" data-label="Queued" className="sm-tool-ledger-date">{formatDateTime(post.scrapedAt)}</span>
-              <div role="cell" data-label="Actions" className="sm-tool-row-actions">
+              <div role="cell" data-label="Caption" className="sm-ql-caption">
+                <p>{post.caption || "Pending AI caption"}</p>
+              </div>
+              <div role="cell" data-label="Actions" className="sm-ql-actions">
                 {hasPendingCaption(post) && isLocallyDownloaded(post.s3UploadStatus) && (
-                  <button
+                  <button className="sm-q-button sm-ql-icon-button"
                     type="button"
                     onClick={() => handleRetryCaption(post)}
                     disabled={busyPostIdSet.has(post.id)}
@@ -613,53 +623,53 @@ export default function RedNoteDownloaderPage() {
                     {busyPostIdSet.has(post.id) ? (
                       <span className="h-4 w-4 rounded-full border-2 border-amber-200/30 border-t-amber-100 animate-spin" />
                     ) : (
-                      <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
+                      <AcquisitionLedgerIcon kind="retry" />
                     )}
                   </button>
                 )}
-                <button
+                <button className="sm-q-button sm-ql-icon-button"
                   type="button"
                   onClick={() => handleViewVideo(post)}
                   disabled={!isLocallyDownloaded(post.s3UploadStatus) || busyPostIdSet.has(post.id)}
                   title="View local video"
                   aria-label="View local video"
                 >
-                  <span className="material-symbols-outlined" aria-hidden="true">play_circle</span>
+                  <AcquisitionLedgerIcon kind="play" />
                 </button>
                 {canQueueLocalDownload(post.s3UploadStatus) && (
-                  <button
+                  <button className="sm-q-button sm-ql-icon-button"
                     type="button"
                     onClick={() => queueLinks([post.permalinkUrl], post.id)}
                     disabled={busyPostIdSet.has(post.id)}
                     title="Retry download"
                     aria-label="Retry download"
                   >
-                    <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
+                    <AcquisitionLedgerIcon kind="retry" />
                   </button>
                 )}
                 {canStopLocalDownload(post.s3UploadStatus) && (
-                  <button
+                  <button className="sm-q-button sm-ql-icon-button"
                     type="button"
                     onClick={() => handleStopDownloads([post])}
                     disabled={busyPostIdSet.has(post.id)}
                     title="Stop download"
                     aria-label="Stop download"
                   >
-                    <span className="material-symbols-outlined" aria-hidden="true">stop_circle</span>
+                    <AcquisitionLedgerIcon kind="stop" />
                   </button>
                 )}
-                <button
+                <button className="sm-q-button sm-ql-icon-button sm-ql-danger"
                   type="button"
                   onClick={() => handleDeletePost(post)}
                   disabled={busyPostIdSet.has(post.id)}
                   title="Delete row"
                   aria-label="Delete row"
                 >
-                  <span className="material-symbols-outlined" aria-hidden="true">delete</span>
+                  <AcquisitionLedgerIcon kind="delete" />
                 </button>
-                <a href={post.permalinkUrl} target="_blank" rel="noopener noreferrer"
+                <a className="sm-q-button sm-ql-icon-button sm-ql-source-icon" href={post.permalinkUrl} target="_blank" rel="noopener noreferrer"
                   aria-label="Open source video" title="Open source video">
-                  <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+                  <AcquisitionLedgerIcon kind="link" />
                 </a>
               </div>
             </div>
@@ -708,23 +718,6 @@ function hasPendingCaption(post: RedNoteDownload) {
   return !post.caption?.trim();
 }
 
-function statusClass(status?: string) {
-  switch (status) {
-    case "Downloaded":
-    case "Uploaded":
-      return "bg-emerald-500/10 text-emerald-300 border border-emerald-500/20";
-    case "Queued":
-    case "Downloading":
-    case "Uploading":
-      return "bg-blue-500/10 text-blue-300 border border-blue-500/20";
-    case "Failed":
-      return "bg-red-500/10 text-red-300 border border-red-500/20";
-    case "Cancelled":
-      return "bg-amber-500/10 text-amber-300 border border-amber-500/20";
-    default:
-      return "bg-zinc-500/10 text-zinc-300 border border-zinc-500/20";
-  }
-}
 
 function localStatusLabel(status?: string) {
   switch (status) {
