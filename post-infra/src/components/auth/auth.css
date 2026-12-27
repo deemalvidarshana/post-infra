@@ -26,3 +26,6 @@
 .sm-auth-video-toggle .material-symbols-outlined { font-size:22px; }
 @media (max-width:760px) { .sm-auth { grid-template-columns:minmax(0,1fr); padding:16px; } .sm-auth-visual { display:none; } .sm-auth-side { padding:20px 0; } }
 @media (max-width:360px) { .sm-auth { padding:12px; } .sm-auth-card { padding:17px; } }
+
+.sm-auth-card .sm-auth-heading-compact h1 { font-size:clamp(27px,2.25vw,33px); letter-spacing:-.045em; }
+.sm-auth-card .sm-auth-heading-compact p { font-size:13px; }

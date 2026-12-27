@@ -18,7 +18,6 @@ const navItems = [
 export const Sidebar = () => {
   const pathname = usePathname();
   const router = useRouter();
-  const stitchView = pathname === '/' || pathname === '/accounts/facebook';
 
   const mobileDrawer = useRef<HTMLDialogElement>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -66,7 +65,7 @@ export const Sidebar = () => {
                 : "text-slate-300 hover:bg-white/5 hover:text-white"
               }`}
             >
-              {stitchView ? <StitchNavIcon name={item.icon} /> : <span className="material-symbols-outlined">{item.icon}</span>}
+              <StitchNavIcon name={item.icon} />
               {item.name}
               {(item.name === "Instagram" || item.name === "TikTok") && <span className="sm-nav-soon">Soon</span>}
             </Link>
@@ -93,7 +92,7 @@ export const Sidebar = () => {
             onClick={handleLogout}
             className="flex items-center gap-3 px-4 py-2 text-red-400 hover:text-red-300 hover:bg-red-500/5 rounded-lg transition-colors text-xs font-medium"
           >
-            {stitchView ? <StitchNavIcon name="logout" /> : <span className="material-symbols-outlined text-sm">logout</span>}
+            <StitchNavIcon name="logout" />
             Logout
           </button>
         </div>
@@ -125,12 +124,12 @@ export const Sidebar = () => {
         </nav>
       </dialog>
 
-    <nav aria-label="Primary navigation" className="sm-desktop-rail sm-editorial-rail glass-nav z-50 flex w-full flex-col pt-3 font-sans text-[13px] antialiased md:fixed md:inset-y-0 md:left-0 md:w-60 md:pt-6">
+    <nav aria-label="Primary navigation" className="sm-desktop-rail sm-editorial-rail glass-nav z-50 flex w-full flex-col pt-3 font-sans text-[13px] antialiased md:fixed md:inset-y-0 md:left-0 md:pt-6">
       <div className="mb-3 px-4 md:mb-7 md:px-5">
         <div className="flex items-center gap-3">
           <PostInfraMark />
           <div>
-            <h1 className="text-base font-semibold leading-tight tracking-tight text-white">Post-Infra</h1>
+            <h1 className="sm-sidebar-title text-white">Post-Infra</h1>
             <p className="mt-0.5 text-[10px] uppercase tracking-wider text-slate-400">Social Operations</p>
           </div>
         </div>
@@ -163,7 +162,7 @@ function StitchNavIcon({ name }: { name: string }) {
     settings: "M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2m0-12-2 2m-8 8-2 2m12-6a6 6 0 1 1-12 0 6 6 0 0 1 12 0z",
     logout: "M11 3H4v18h7m-1-9h11m-4-4 4 4-4 4",
   };
-  return <svg aria-hidden="true" width="16" height="16" className="shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+  return <svg aria-hidden="true" width="20" height="20" className="sm-nav-icon shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
 function PostInfraMark() {

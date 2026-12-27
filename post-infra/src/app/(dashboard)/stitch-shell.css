@@ -2,23 +2,23 @@
 @font-face {font-family:"PT Sans";src:url("/fonts/stitch/pt-sans-400.woff2") format("woff2");font-weight:400;font-display:swap;}
 @font-face {font-family:"PT Sans";src:url("/fonts/stitch/pt-sans-700.woff2") format("woff2");font-weight:700;font-display:swap;}
 @font-face {font-family:"Spline Sans Mono";src:url("/fonts/stitch/spline-sans-mono-400.woff2") format("woff2");font-weight:400;font-display:swap;}
+.sm-editorial { --sm-rail-width:224px; }
+.sm-editorial .sm-editorial-rail { font:400 13px/18px "PT Sans",system-ui,sans-serif; }
+.sm-editorial .sm-editorial-rail .sm-nav-icon { display:block; flex:none; width:20px; height:20px; }
+.sm-editorial .sm-desktop-rail .sm-sidebar-title { font:600 24px/26px "Crimson Pro",Georgia,serif; }
+.sm-editorial .sm-desktop-rail a { min-height:42px; border-radius:6px; }
+@media(min-width:768px) {
+  .sm-editorial .sm-desktop-rail { width:var(--sm-rail-width); }
+  .sm-editorial .sm-shell-main { margin-left:var(--sm-rail-width); }
+}
 .sm-editorial:has(.sm-editorial-vps,.sm-editorial-facebook) {
   --stitch-sans:"PT Sans",system-ui,sans-serif;--stitch-serif:"Crimson Pro",Georgia,serif;
   --stitch-mono:"Spline Sans Mono",ui-monospace,monospace;--sm-canvas:#f6f5f0;
   font-family:var(--stitch-sans);
 }
-.sm-editorial:has(.sm-editorial-vps,.sm-editorial-facebook) .sm-editorial-rail {font-family:var(--stitch-sans);}
-.sm-editorial:has(.sm-editorial-vps,.sm-editorial-facebook) .sm-editorial-rail a {min-height:38px;border-radius:4px;}
-.sm-editorial:has(.sm-editorial-vps,.sm-editorial-facebook) .sm-editorial-rail a .material-symbols-outlined {width:16px;height:16px;font-size:16px;overflow:hidden;white-space:nowrap;flex:none;}
-.sm-editorial:has(.sm-editorial-vps,.sm-editorial-facebook) .sm-editorial-rail > div:first-child > div > div:first-child {display:none;}
-.sm-editorial:has(.sm-editorial-vps,.sm-editorial-facebook) .sm-editorial-rail h1 {font-family:var(--stitch-serif);font-size:24px;font-weight:600;}
 .sm-editorial main:has(.sm-editorial-vps,.sm-editorial-facebook) > .glass-header {display:none;}
 .sm-editorial main:has(.sm-editorial-vps,.sm-editorial-facebook) > .sm-content-canvas {margin:0;max-width:none;padding:0;}
 .sm-editorial main .sm-stitch-heading h1 {font-family:var(--stitch-serif);font-size:36px;line-height:42px;letter-spacing:0;font-weight:600;}
-@media(min-width:768px) {
-  .sm-editorial:has(.sm-editorial-vps,.sm-editorial-facebook) .sm-editorial-rail {width:224px;}
-  .sm-editorial main:has(.sm-editorial-vps,.sm-editorial-facebook) {margin-left:224px;}
-}
 @media(max-width:480px) {.sm-editorial main .sm-stitch-heading h1 {font-size:32px;line-height:38px;}}
 
 /* The normal desktop rail stays unchanged; small screens get a modal navigation drawer. */

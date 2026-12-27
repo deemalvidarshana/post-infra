@@ -1,8 +1,4 @@
 /* Scoped to the Settings board; the rest of the Studio routes retain their shell. */
-.sm-editorial:has(.sm-editorial-settings) .sm-desktop-rail { width: 224px; }
-.sm-editorial:has(.sm-editorial-settings) .sm-desktop-rail h1 {
-  font: 600 22px/28px "Crimson Pro", Georgia, serif;
-}
 .sm-editorial main:has(.sm-editorial-settings) > .sm-content-canvas {
   width: 100%;
   max-width: none;
@@ -216,7 +212,6 @@
   .sm-settings-paired-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 @media (min-width: 768px) {
-  .sm-editorial main:has(.sm-editorial-settings) { margin-left: 224px; }
 }
 @media (min-width: 1024px) {
   .sm-editorial main:has(.sm-editorial-settings) > .sm-content-canvas { padding: 32px; }

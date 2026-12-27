@@ -11,7 +11,7 @@ export default function DashboardLayout({
   return (
     <div className="sm-workspace sm-editorial flex min-h-screen flex-col bg-background md:flex-row">
       <Sidebar />
-      <main className="min-w-0 flex-grow flex-col md:ml-60 md:flex">
+      <main className="sm-shell-main min-w-0 flex-grow flex-col md:flex">
         {/* Content Canvas */}
         <div className="sm-content-canvas mx-auto w-full min-w-0 max-w-[1560px] flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">
           {children}
