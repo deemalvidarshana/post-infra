@@ -579,7 +579,6 @@ export default function RedNoteDownloaderPage() {
         <div className="sm-tool-result-list">
           <div role="table" aria-label="RedNote download queue">
           <div role="row" className="sm-tool-ledger-head">
-              <span role="columnheader">Link</span>
               <span role="columnheader">Caption</span>
               <span role="columnheader">Status</span>
               <span role="columnheader">Local File</span>
@@ -589,12 +588,6 @@ export default function RedNoteDownloaderPage() {
 
           {downloads.length > 0 ? downloads.map((post) => (
             <div key={post.id} role="row" className="sm-tool-ledger-row">
-              <div role="cell" data-label="Link" className="sm-tool-source min-w-0 flex items-center gap-3">
-                <span className="material-symbols-outlined text-rose-300 text-sm">link</span>
-                <a href={post.permalinkUrl} target="_blank" rel="noreferrer" className="truncate text-sm text-neutral-200 hover:text-white">
-                  {post.permalinkUrl}
-                </a>
-              </div>
               <div role="cell" data-label="Caption" className="sm-tool-caption min-w-0 text-sm leading-6 text-neutral-300 whitespace-normal break-words">
                 {post.caption || "Pending AI caption"}
               </div>
@@ -608,7 +601,7 @@ export default function RedNoteDownloaderPage() {
                 {post.s3UploadError && <span className="mt-1 block line-clamp-1 text-red-300">{post.s3UploadError}</span>}
               </div>
               <span role="cell" data-label="Queued" className="sm-tool-ledger-date">{formatDateTime(post.scrapedAt)}</span>
-              <div role="cell" data-label="Actions" className="sm-tool-row-actions flex flex-wrap justify-start gap-2">
+              <div role="cell" data-label="Actions" className="sm-tool-row-actions">
                 {hasPendingCaption(post) && isLocallyDownloaded(post.s3UploadStatus) && (
                   <button
                     type="button"
@@ -616,12 +609,11 @@ export default function RedNoteDownloaderPage() {
                     disabled={busyPostIdSet.has(post.id)}
                     title="Retry AI caption"
                     aria-label="Retry AI caption"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-amber-500/20 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 disabled:opacity-40"
                   >
                     {busyPostIdSet.has(post.id) ? (
                       <span className="h-4 w-4 rounded-full border-2 border-amber-200/30 border-t-amber-100 animate-spin" />
                     ) : (
-                      <span className="material-symbols-outlined text-[16px]">refresh</span>
+                      <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
                     )}
                   </button>
                 )}
@@ -631,9 +623,8 @@ export default function RedNoteDownloaderPage() {
                   disabled={!isLocallyDownloaded(post.s3UploadStatus) || busyPostIdSet.has(post.id)}
                   title="View local video"
                   aria-label="View local video"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-white/5 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white disabled:opacity-40"
                 >
-                  <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                  <span className="material-symbols-outlined" aria-hidden="true">play_circle</span>
                 </button>
                 {canQueueLocalDownload(post.s3UploadStatus) && (
                   <button
@@ -642,9 +633,8 @@ export default function RedNoteDownloaderPage() {
                     disabled={busyPostIdSet.has(post.id)}
                     title="Retry download"
                     aria-label="Retry download"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-blue-500/20 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 disabled:opacity-40"
                   >
-                    <span className="material-symbols-outlined text-[16px]">refresh</span>
+                    <span className="material-symbols-outlined" aria-hidden="true">refresh</span>
                   </button>
                 )}
                 {canStopLocalDownload(post.s3UploadStatus) && (
@@ -654,9 +644,8 @@ export default function RedNoteDownloaderPage() {
                     disabled={busyPostIdSet.has(post.id)}
                     title="Stop download"
                     aria-label="Stop download"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-500/20 bg-red-500/10 text-red-300 hover:bg-red-500/20 disabled:opacity-40"
                   >
-                    <span className="material-symbols-outlined text-[16px]">stop_circle</span>
+                    <span className="material-symbols-outlined" aria-hidden="true">stop_circle</span>
                   </button>
                 )}
                 <button
@@ -665,10 +654,13 @@ export default function RedNoteDownloaderPage() {
                   disabled={busyPostIdSet.has(post.id)}
                   title="Delete row"
                   aria-label="Delete row"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-500/20 bg-red-500/10 text-red-300 hover:bg-red-500/20 disabled:opacity-40"
                 >
-                  <span className="material-symbols-outlined text-[16px]">delete</span>
+                  <span className="material-symbols-outlined" aria-hidden="true">delete</span>
                 </button>
+                <a href={post.permalinkUrl} target="_blank" rel="noopener noreferrer"
+                  aria-label="Open source video" title="Open source video">
+                  <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span>
+                </a>
               </div>
             </div>
           )) : null}
