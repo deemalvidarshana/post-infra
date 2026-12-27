@@ -1,0 +1,33 @@
+.sm-auth { --auth-dark:#142820; --auth-ink:#162a22; --auth-green:#0f674f; --auth-muted:#52655b; --auth-border:#cdd8cf; min-height:100vh; min-height:100svh; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:18px; gap:18px; background:var(--auth-dark); color:var(--auth-ink); font-family:system-ui,sans-serif; }
+.sm-auth-side { display:grid; place-items:center; min-width:0; padding:24px clamp(8px,3.4vw,56px); }
+.sm-auth-stack { width:100%; max-width:520px; }
+.sm-auth-brand { color:#f6fbf6; display:flex; align-items:center; gap:10px; justify-content:center; margin-bottom:24px; font-size:25px; font-weight:750; letter-spacing:-.035em; line-height:1; }
+.sm-auth-brand small { margin-top:5px; display:block; color:#a4e5c4; font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.16em; }
+.sm-auth-card { padding:clamp(22px,3.25vw,44px); background:#fbfaf6; border:1px solid #fff7; border-radius:10px; box-shadow:0 16px 45px #0c1c1550; color:var(--auth-ink); color-scheme:light; }
+.sm-auth-card header { text-align:center; margin-bottom:23px; }
+.sm-auth-card h1 { margin:0; font-size:clamp(30px,3.1vw,46px); font-weight:720; letter-spacing:-.055em; line-height:1.13; }
+.sm-auth-card header p { margin:8px 0 0; font-size:14px; color:var(--auth-muted); }
+.sm-auth-google,.sm-auth-submit { min-height:46px; width:100%; display:flex; justify-content:center; align-items:center; gap:9px; border-radius:7px; font-size:14px; font-weight:650; }
+.sm-auth-google { border:1px solid var(--auth-border); background:#fff; color:var(--auth-muted); cursor:not-allowed; }
+.sm-auth-google small { font-size:10px; padding:3px 5px; border-radius:4px; background:#eef1ed; }
+.sm-auth-separator { display:flex; gap:11px; align-items:center; text-transform:uppercase; letter-spacing:.11em; font-size:9px; font-weight:680; color:var(--auth-muted); margin:16px 0; }
+.sm-auth-separator::before,.sm-auth-separator::after { content:""; background:var(--auth-border); height:1px; flex:1; }
+.sm-auth-form { display:grid; }
+.sm-auth-form label { font-size:13px; font-weight:650; margin:0 0 6px; }
+.sm-auth-form input { background:#fff; border:1px solid var(--auth-border); color:var(--auth-ink); border-radius:7px; min-width:0; width:100%; min-height:46px; font-size:16px; padding:9px 12px; margin-bottom:13px; }
+.sm-auth-form input::placeholder { color:#64776d; }
+.sm-auth :is(input,a,button):focus-visible { outline:2px solid #247d64; outline-offset:2px; }
+.sm-auth-submit { border:0; color:#fff; background:var(--auth-green); margin-top:3px; cursor:pointer; }
+.sm-auth-submit:hover { background:#0d5743; } .sm-auth-submit:disabled { opacity:.6; cursor:wait; }
+.sm-auth-switch,.sm-auth-help { margin:16px 0 0; text-align:center; font-size:13px; color:var(--auth-muted); }
+.sm-auth-card a { color:#0c644b; font-weight:670; text-decoration:underline; text-underline-offset:3px; }
+.sm-auth-error { border:1px solid #eac2bd; background:#fff0ed; color:#812922; border-radius:7px; margin:0 0 14px; padding:10px 12px; font-size:13px; }
+.sm-auth-foot { text-align:center; margin-top:17px; color:#c4d7ca; font-size:11px; }
+.sm-auth-visual { position:relative; min-height:640px; overflow:hidden; border-radius:21px; background:#324d3e; }
+.sm-auth-visual img { object-fit:cover; object-position:center; }
+.sm-auth-visual::after { content:""; position:absolute; inset:50% 0 0; background:linear-gradient(transparent,#0b2518c9); pointer-events:none; }
+.sm-auth-visual-caption { position:absolute; z-index:1; color:#fff; bottom:clamp(20px,5vw,70px); left:clamp(20px,4.5vw,65px); right:22px; }
+.sm-auth-visual-caption span { font-size:10px; font-weight:720; letter-spacing:.2em; color:#d5f2e2; }
+.sm-auth-visual-caption p { margin:7px 0 0; font-size:clamp(26px,3.8vw,58px); font-weight:700; letter-spacing:-.055em; line-height:1.05; }
+@media (max-width:760px) { .sm-auth { grid-template-columns:minmax(0,1fr); padding:16px; } .sm-auth-visual { display:none; } .sm-auth-side { padding:20px 0; } }
+@media (max-width:360px) { .sm-auth { padding:12px; } .sm-auth-card { padding:17px; } }
