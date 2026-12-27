@@ -28,8 +28,8 @@ namespace Smapi.API.Models.DTOs
         [MaxLength(64)]
         public string? Language { get; set; }
 
-        [Range(1, int.MaxValue)]
-        public int MaxRepliesPerPostPerDay { get; set; } = 20;
+        [Range(0, int.MaxValue)]
+        public int MaxRepliesPerPostPerDay { get; set; }
 
         [MaxLength(2048)]
         public string? IgnoreKeywords { get; set; }

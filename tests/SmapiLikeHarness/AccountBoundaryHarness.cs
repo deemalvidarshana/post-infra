@@ -2,7 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Smapi.API.Controllers;
 using Smapi.API.Data;
+using Smapi.API.Models.DTOs;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.ComponentModel.DataAnnotations;
 using Smapi.API.Models;
 using Smapi.API.Services;
 
@@ -27,6 +32,11 @@ internal static class AccountBoundaryHarness
             seed.ApifySettings.AddRange(
                 new ApifySetting { UserId = "__global__", ApiToken = "a-fixture" },
                 new ApifySetting { UserId = $"acct:{B}/__global__", ApiToken = "b-fixture" });
+            seed.FacebookMetaApps.AddRange(
+                new FacebookMetaApp { Id = 100, UserId = Legacy, Name = "App A", AppSecret = "fixture-secret-a" },
+                new FacebookMetaApp { Id = 200, UserId = $"acct:{B}", Name = "App B", AppSecret = "fixture-secret-b" });
+            seed.FacebookAutoReplySettings.Add(new FacebookAutoReplySetting
+                { UserId = Legacy, PageId = "legacy", Enabled = true, Mode = FacebookAutoReplyMode.Auto, MaxRepliesPerPostPerDay = 0 });
             await seed.SaveChangesAsync();
         }
 
@@ -46,6 +56,15 @@ internal static class AccountBoundaryHarness
             {
                 called++;
                 var account = TenantRequest.Get(request)!;
+                var metaController = new FacebookMetaAppsController(db, factory)
+                    { ControllerContext = new ControllerContext { HttpContext = request } };
+                var ownSecret = await metaController.RevealMetaAppSecret(expectedId, default);
+                var wrongSecret = await metaController.RevealMetaAppSecret(300 - expectedId, default);
+                Need(ownSecret is OkObjectResult found &&
+                    (string?)found.Value?.GetType().GetProperty("appSecret")?.GetValue(found.Value) ==
+                    (expectedId == 100 ? "fixture-secret-a" : "fixture-secret-b"), "Only the current account can reveal its app secret");
+                Need(wrongSecret is NotFoundResult, "A foreign app secret is not revealed");
+                Need(request.Response.Headers.CacheControl == "private, no-store", "Secret responses are not reusable from cache");
                 var selected = await db.FacebookPages.SingleAsync();
                 Need(selected.Id == expectedId, "Page ownership");
                 Need(!await db.FacebookPages.AnyAsync(x => x.Id != expectedId), "Direct Page row lookup");
@@ -68,6 +87,20 @@ internal static class AccountBoundaryHarness
             Need(http.Response.StatusCode == expectedStatus, "Verified session status");
         }
         Need(called == 2, "Only the two verified accounts reached the application");
+        await using (var unscoped = new SmapiDbContext(options))
+        {
+            var controller = new FacebookMetaAppsController(unscoped, factory)
+                { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+            Need(await controller.RevealMetaAppSecret(100, default) is UnauthorizedResult, "No secret access without verified account scope");
+            var dto = new FacebookAutoReplySettingRequest { UserId = Legacy, PageId = "legacy", MaxRepliesPerPostPerDay = 0 };
+            Need(Validator.TryValidateObject(dto, new ValidationContext(dto), null, true), "Zero is a valid unlimited setting");
+            dto.MaxRepliesPerPostPerDay = -1;
+            Need(!Validator.TryValidateObject(dto, new ValidationContext(dto), null, true), "Negative limits are refused");
+            var receiver = new FacebookWebhookReceiver(unscoped, NullLogger<FacebookWebhookReceiver>.Instance);
+            await receiver.ReceiveAsync("""{"entry":[{"id":"legacy","changes":[{"field":"feed","value":{"item":"comment","verb":"add","comment_id":"unlimited-comment","post_id":"post-a","message":"Test","from":{"id":"viewer"}}}]}]}""", null, default);
+            Need((await unscoped.FacebookCommentEvents.SingleAsync()).Status == FacebookCommentEventStatus.Queued,
+                "An unlimited setting does not skip a valid webhook comment");
+        }
         Need(TenantStorage.KeyFor($"acct:{B}", "x/video.mp4") == $"_accounts/{B}/x/video.mp4", "Partitioned worker storage key");
         Need(TenantStorage.KeyFor(Legacy, "x/video.mp4") == "x/video.mp4", "No move of existing storage keys");
         Console.WriteLine("Two-account request, data, settings, media, and ownership-write checks passed.");

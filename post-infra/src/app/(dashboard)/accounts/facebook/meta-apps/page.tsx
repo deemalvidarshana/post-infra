@@ -59,9 +59,70 @@ function FacebookMetaAppsContent() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const hasLoaded = useRef(false);
+  const revealRequest = useRef(0);
+  const [savedSecret, setSavedSecret] = useState("");
+  const [showSecret, setShowSecret] = useState(false);
+  const [showVerifyToken, setShowVerifyToken] = useState(false);
+  const [revealing, setRevealing] = useState(false);
 
   const effectiveUserId = userId.trim();
   const isEditing = Boolean(form.id);
+  const hasSavedSecret = metaApps.some((app) => app.id === form.id && app.userId === effectiveUserId && app.hasAppSecret);
+
+  const hideSensitiveValues = useCallback(() => {
+    ++revealRequest.current;
+    setSavedSecret("");
+    setShowSecret(false);
+    setShowVerifyToken(false);
+    setRevealing(false);
+  }, []);
+
+  useEffect(() => {
+    const onHidden = () => { if (document.hidden) hideSensitiveValues(); };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      ++revealRequest.current;
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  }, [hideSensitiveValues]);
+
+  useEffect(() => {
+    if (!showSecret && !showVerifyToken) return;
+    const timer = window.setTimeout(hideSensitiveValues, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [showSecret, showVerifyToken, hideSensitiveValues]);
+
+  const toggleSecret = async () => {
+    if (showSecret) {
+      hideSensitiveValues();
+      return;
+    }
+    if (form.appSecret) {
+      setShowSecret(true);
+      return;
+    }
+    if (!form.id || !hasSavedSecret) return;
+    const request = ++revealRequest.current;
+    setRevealing(true);
+    try {
+      const result = await fetch('/api/smapi/FacebookMetaApps/' + form.id + '/app-secret', {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        cache: "no-store",
+      });
+      if (!result.ok) throw new Error("Reveal failed");
+      const data: { appSecret?: string } = await result.json();
+      if (!data.appSecret) throw new Error("No saved secret");
+      if (request !== revealRequest.current || document.hidden) return;
+      setSavedSecret(data.appSecret);
+      setShowSecret(true);
+    } catch {
+      if (request === revealRequest.current) setMessage("Could not show the saved app secret. Refresh and try again.");
+    } finally {
+      if (request === revealRequest.current) setRevealing(false);
+    }
+  };
 
   const loadMetaApps = useCallback(async (nextUserId = effectiveUserId) => {
     setMessage("");
@@ -107,10 +168,12 @@ function FacebookMetaAppsContent() {
   }, [initialUserId, loadMetaApps]);
 
   const resetForm = () => {
+    hideSensitiveValues();
     setForm(EMPTY_FORM);
   };
 
   const editMetaApp = (metaApp: FacebookMetaApp) => {
+    hideSensitiveValues();
     setForm({
       id: metaApp.id,
       name: metaApp.name,
@@ -161,9 +224,10 @@ function FacebookMetaAppsContent() {
         return;
       }
 
-      setMessage(data.message || "Meta App saved.");
-      resetForm();
+      if (data.metaApp?.id) editMetaApp(data.metaApp as FacebookMetaApp);
+      else resetForm();
       await loadMetaApps(effectiveUserId);
+      setMessage(data.message || "Meta App saved.");
     } catch {
       setMessage("Could not connect to the backend server.");
     } finally {
@@ -227,7 +291,7 @@ function FacebookMetaAppsContent() {
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             value={userId}
-            onChange={(event) => setUserId(event.target.value)}
+            onChange={(event) => { resetForm(); setUserId(event.target.value); }}
             className="w-full sm:w-56 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
             placeholder="Owner/User ID"
           />
@@ -289,18 +353,29 @@ function FacebookMetaAppsContent() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">App Secret</span>
-            <textarea
-              rows={1} wrap="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
-              value={form.appSecret}
-              onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
-              onChange={(event) => setForm({ ...form, appSecret: event.target.value.replace(/[\r\n]/g, "") })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none resize-none overflow-hidden [-webkit-text-security:disc]"
-              placeholder={isEditing ? "Leave blank to keep existing secret" : "Optional but recommended"}
-              autoComplete="off" data-1p-ignore data-lpignore="true"
-            />
-          </label>
+          <div className="space-y-1">
+            <label htmlFor="meta-app-secret" className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">App Secret</label>
+            <div className="flex min-w-0 gap-2">
+              <input id="meta-app-secret" type={showSecret ? "text" : "password"}
+                spellCheck={false} autoCapitalize="off" autoCorrect="off"
+                value={savedSecret || form.appSecret} readOnly={Boolean(savedSecret)}
+                onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+                onChange={(event) => {
+                  if (revealing) hideSensitiveValues();
+                  setForm({ ...form, appSecret: event.target.value });
+                }}
+                className="w-full min-w-0 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-base text-white focus:border-blue-500 focus:outline-none"
+                placeholder={hasSavedSecret ? "••••••••••••  Saved" : "Optional but recommended"}
+                autoComplete="off" data-1p-ignore data-lpignore="true" />
+              <button type="button" onClick={() => void toggleSecret()}
+                disabled={revealing || (!form.appSecret && !hasSavedSecret)}
+                aria-label={showSecret ? "Hide app secret" : "Show app secret"} aria-pressed={showSecret}
+                className="grid w-11 shrink-0 place-items-center rounded-lg border border-white/10 disabled:opacity-40">
+                <span aria-hidden="true" className="material-symbols-outlined text-lg">{showSecret ? "visibility_off" : "visibility"}</span>
+              </button>
+            </div>
+            {savedSecret && <p className="text-xs text-neutral-500">Hide the saved value to enter a replacement.</p>}
+          </div>
           <label className="space-y-1 block">
             <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Graph API Version</span>
             <input
@@ -313,15 +388,21 @@ function FacebookMetaAppsContent() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <label className="space-y-1 block">
-            <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Verify Token</span>
-            <input
-              value={form.verifyToken}
-              onChange={(event) => setForm({ ...form, verifyToken: event.target.value })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-              placeholder="Leave blank to auto-generate"
-            />
-          </label>
+          <div className="space-y-1">
+            <label htmlFor="meta-verify-token" className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Verify Token</label>
+            <div className="flex min-w-0 gap-2">
+              <input id="meta-verify-token" type={showVerifyToken ? "text" : "password"} autoComplete="off" spellCheck={false}
+                value={form.verifyToken}
+                onChange={(event) => setForm({ ...form, verifyToken: event.target.value })}
+                className="w-full min-w-0 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-base text-white focus:border-blue-500 focus:outline-none"
+                placeholder="Leave blank to auto-generate" />
+              <button type="button" onClick={() => setShowVerifyToken(!showVerifyToken)} disabled={!form.verifyToken}
+                aria-label={showVerifyToken ? "Hide verify token" : "Show verify token"} aria-pressed={showVerifyToken}
+                className="grid w-11 shrink-0 place-items-center rounded-lg border border-white/10 disabled:opacity-40">
+                <span aria-hidden="true" className="material-symbols-outlined text-lg">{showVerifyToken ? "visibility_off" : "visibility"}</span>
+              </button>
+            </div>
+          </div>
           <label className="space-y-1 block">
             <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Webhook Key</span>
             <input
@@ -422,7 +503,7 @@ function FacebookMetaAppsContent() {
               <div className="space-y-2">
                 <p className="text-[10px] uppercase tracking-widest font-bold text-neutral-400">Verify Token</p>
                 <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-                  <code className="flex-1 rounded bg-black/40 px-3 py-2 text-xs text-neutral-200 break-all">{metaApp.verifyToken}</code>
+                  <code className="flex-1 rounded bg-black/40 px-3 py-2 text-xs text-neutral-200 break-all">{metaApp.verifyToken ? "••••••••••••  Saved" : "Not set"}</code>
                   <button
                     type="button"
                     onClick={() => copyText(metaApp.verifyToken, "Verify token")}

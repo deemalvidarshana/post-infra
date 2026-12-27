@@ -53,7 +53,7 @@ const DEFAULT_SETTINGS: AutoReplySettings = {
   prompt: "Reply as the Facebook Page. Be helpful, natural, and short. Answer only what the commenter asked. Do not mention that you are AI.",
   tone: "Friendly",
   language: "Sinhala/English",
-  maxRepliesPerPostPerDay: 20,
+  maxRepliesPerPostPerDay: 0,
   graphApiVersion: "v24.0",
 };
 
@@ -366,8 +366,10 @@ function AutoRepliesWorkspace({ page }: { page: PageOption }) {
               </label>
               <label className="sm-ar-field">
                 <span>Daily replies / post</span>
-                <input className="sm-ar-mono" type="number" min={1} value={settings.maxRepliesPerPostPerDay}
-                  onChange={(event) => setSettings({ ...settings, maxRepliesPerPostPerDay: Number(event.target.value) || 1 })} />
+                <input className="sm-ar-mono" type="number" min={0} step={1} max={2147483647}
+                  placeholder="Unlimited" value={settings.maxRepliesPerPostPerDay || ""}
+                  onChange={(event) => setSettings({ ...settings, maxRepliesPerPostPerDay: Math.max(0, Math.min(2147483647, Math.floor(Number(event.target.value)) || 0)) })} />
+                <small>Leave blank for unlimited. Facebook limits still apply.</small>
               </label>
             </div>
 

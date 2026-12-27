@@ -190,7 +190,7 @@ namespace Smapi.API.Controllers
             setting.Prompt = NormalizePrompt(request.Prompt);
             setting.Tone = string.IsNullOrWhiteSpace(request.Tone) ? "Friendly" : request.Tone.Trim();
             setting.Language = string.IsNullOrWhiteSpace(request.Language) ? "Sinhala/English" : request.Language.Trim();
-            setting.MaxRepliesPerPostPerDay = Math.Max(request.MaxRepliesPerPostPerDay, 1);
+            setting.MaxRepliesPerPostPerDay = request.MaxRepliesPerPostPerDay;
             setting.IgnoreKeywords = NormalizeNullable(request.IgnoreKeywords);
             setting.EscalationKeywords = NormalizeNullable(request.EscalationKeywords);
             setting.GraphApiVersion = NormalizeGraphApiVersion(request.GraphApiVersion);
@@ -388,7 +388,7 @@ namespace Smapi.API.Controllers
                 Prompt = FacebookAutoReplySetting.DefaultPrompt,
                 Tone = "Friendly",
                 Language = "Sinhala/English",
-                MaxRepliesPerPostPerDay = 20,
+                MaxRepliesPerPostPerDay = 0,
                 GraphApiVersion = "v24.0"
             };
         }

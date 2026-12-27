@@ -37,8 +37,8 @@ namespace Smapi.API.Models
         [MaxLength(64)]
         public string Language { get; set; } = "Sinhala/English";
 
-        [Range(1, int.MaxValue)]
-        public int MaxRepliesPerPostPerDay { get; set; } = 20;
+        [Range(0, int.MaxValue)]
+        public int MaxRepliesPerPostPerDay { get; set; }
 
         [MaxLength(2048)]
         public string? IgnoreKeywords { get; set; }

@@ -43,6 +43,23 @@ namespace Smapi.API.Controllers
             return Ok(apps.Select(ToResponse));
         }
 
+        [HttpPost("{id:int}/app-secret")]
+        [Consumes("application/json")]
+        public async Task<IActionResult> RevealMetaAppSecret(int id, CancellationToken cancellationToken)
+        {
+            Response.Headers.CacheControl = "private, no-store";
+            if (!_context.HasAccountScope)
+                return Unauthorized();
+
+            var secret = await _context.FacebookMetaApps.AsNoTracking()
+                .Where(app => app.Id == id)
+                .Select(app => app.AppSecret)
+                .SingleOrDefaultAsync(cancellationToken);
+            return string.IsNullOrWhiteSpace(secret)
+                ? NotFound()
+                : Ok(new { appSecret = secret });
+        }
+
         [HttpPost]
         public async Task<IActionResult> CreateMetaApp(
             [FromBody] FacebookMetaAppRequest request,

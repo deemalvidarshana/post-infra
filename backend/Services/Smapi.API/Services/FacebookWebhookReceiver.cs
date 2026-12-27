@@ -164,7 +164,7 @@ namespace Smapi.API.Services
                         eventStatus = FacebookCommentEventStatus.PendingApproval;
                         skipReason = "Matched an escalation keyword; waiting for manual approval.";
                     }
-                    else if (!string.IsNullOrWhiteSpace(postId)
+                    else if (setting.MaxRepliesPerPostPerDay > 0 && !string.IsNullOrWhiteSpace(postId)
                         && await HasReachedDailyPostLimitAsync(setting, postId, cancellationToken))
                     {
                         eventStatus = FacebookCommentEventStatus.Skipped;
