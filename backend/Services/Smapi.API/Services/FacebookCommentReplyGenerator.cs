@@ -65,10 +65,10 @@ namespace Smapi.API.Services
                 throw new InvalidOperationException("AI provider settings are not configured.");
             }
 
-            var payload = new
+            var payload = new Dictionary<string, object>
             {
-                model = NormalizeModel(aiProvider.Model),
-                messages = new[]
+                ["model"] = NormalizeModel(aiProvider.Model),
+                ["messages"] = new[]
                 {
                     new
                     {
@@ -81,9 +81,12 @@ namespace Smapi.API.Services
                         content = BuildPrompt(context)
                     }
                 },
-                temperature = 0.4,
-                max_tokens = 100
+                ["temperature"] = 0.4
             };
+
+            // Let AI Router use its own output budget, including reasoning tokens.
+            if (aiProvider.Provider != AiRouterProvider)
+                payload["max_tokens"] = 100;
 
             using var request = new HttpRequestMessage(
                 HttpMethod.Post,
