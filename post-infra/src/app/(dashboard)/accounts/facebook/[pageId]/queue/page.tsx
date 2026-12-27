@@ -1,7 +1,7 @@
 "use client";
 
 import './queue-editorial.css';
-import { LocalVideoCopyCheck, localVideoPath } from '../local-video-copy-check';
+import { LocalVideoCopyCheck } from '../local-video-copy-check';
 import { useLocalVideoPreview } from '../local-video-preview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -71,13 +71,6 @@ const JOB_POLL_INTERVAL_MS = 30000;
 const FACEBOOK_SCHEDULE_BATCH_LIMIT = 100;
 const FACEBOOK_MIN_LEAD_MS = 10 * 60 * 1000;
 const FACEBOOK_MAX_LEAD_MS = 29 * 24 * 60 * 60 * 1000;
-
-const localCopyCleanupLabels = {
-  pending: "VPS cleanup pending",
-  deferred: "VPS copy still needed",
-  deleted: "VPS copy removed",
-  retained: "VPS copy retained",
-} as const;
 
 interface FacebookScheduleConfirmation {
   scope: string;
@@ -1138,11 +1131,6 @@ export default function QueuePage() {
               </div>
               <div role="cell" data-label="Status">
                 <span className="sm-ql-badge" data-status={queueStatusGroup(job)} title={job.facebookScheduleMessage ?? undefined}>{facebookScheduleLabel(job)}</span>
-                {job.autoDeleteLocalCopy && job.localCopyCleanupStatus && (
-                  <span className="mt-1 block text-[11px] text-[var(--sm-muted)]" title={job.localCopyCleanupMessage ?? undefined}>
-                    {localCopyCleanupLabels[job.localCopyCleanupStatus]}
-                  </span>
-                )}
               </div>
               <div role="cell" data-label="Time" className="sm-ql-date">
                 {job.status === "Published" ? (
@@ -1171,14 +1159,13 @@ export default function QueuePage() {
                 {job.errorMessage && <small title={job.errorMessage}>{job.errorMessage}</small>}
               </div>
               <div role="cell" data-label="Actions" className="sm-ql-actions">
-                {job.status === "Published" && <LocalVideoCopyCheck storageKeys={storageKeys} />}
-                {storageKeys.some(localVideoPath) && (
+                <LocalVideoCopyCheck storageKeys={storageKeys}>
                   <button type="button" className="sm-q-button sm-ql-icon-button"
                     aria-haspopup="dialog" aria-label={"View local video for job #" + job.id} title="View local video"
                     onClick={() => videoPreview.open("Video #" + job.id, storageKeys)}>
                     <QueueLedgerIcon kind="play" />
                   </button>
-                )}
+                </LocalVideoCopyCheck>
                 {canSendToFacebook(job) && (
                   <button type="button" className="sm-q-button sm-ql-icon-button sm-ql-send-icon"
                     disabled={facebookSendDisabled}

@@ -682,7 +682,6 @@ export default function FacebookApifyPage() {
                   )}
                 </div>
                 <div role="cell" data-label="Actions" className="sm-ql-actions">
-                  {post.downloadBlock === 'Published' && <LocalVideoCopyCheck storageKeys={[post.s3Key]} />}
                   {canQueueS3Upload(post) && (
                     <button className="sm-q-button sm-ql-icon-button"
                       type="button"
@@ -713,11 +712,13 @@ export default function FacebookApifyPage() {
                       )}
                     </button>
                   )}
+                  <LocalVideoCopyCheck storageKeys={[post.s3Key]}>
                   <button className="sm-q-button sm-ql-icon-button" type="button" onClick={() => videoPreview.open("Reel #" + post.id, [post.s3Key], { userId: userId.trim(), pageId, postId: post.id })}
                     disabled={!userId.trim() || !isLocallyDownloaded(post.s3UploadStatus) || !post.s3Key}
                     aria-haspopup="dialog" aria-label="View local video" title="View local video">
                     <AcquisitionLedgerIcon kind="play" />
                   </button>
+                  </LocalVideoCopyCheck>
                   <button className="sm-q-button sm-ql-icon-button sm-ql-danger" type="button" onClick={() => {
                     if (window.confirm('Delete this scraped video entry?')) void handleDeletePost(post);
                   }} aria-label="Delete row" title="Delete row">
