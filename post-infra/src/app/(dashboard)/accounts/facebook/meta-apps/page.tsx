@@ -291,13 +291,14 @@ function FacebookMetaAppsContent() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <label className="space-y-1 block">
             <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">App Secret</span>
-            <input
-              type="password"
+            <textarea
+              rows={1} wrap="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
               value={form.appSecret}
-              onChange={(event) => setForm({ ...form, appSecret: event.target.value })}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
+              onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+              onChange={(event) => setForm({ ...form, appSecret: event.target.value.replace(/[\r\n]/g, "") })}
+              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none resize-none overflow-hidden [-webkit-text-security:disc]"
               placeholder={isEditing ? "Leave blank to keep existing secret" : "Optional but recommended"}
-              autoComplete="off"
+              autoComplete="off" data-1p-ignore data-lpignore="true"
             />
           </label>
           <label className="space-y-1 block">

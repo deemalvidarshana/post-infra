@@ -320,11 +320,8 @@ export default function SettingsPage() {
               </span>
             </SettingsPanelHeading>
             <form onSubmit={saveApifySettings} className="sm-settings-form">
-              <label className="sm-settings-field">
-                <span>API Key</span>
-                <input required type="password" value={apifyToken} onChange={(event) => setApifyToken(event.target.value)}
-                  placeholder="apify_api_..." autoComplete="off" spellCheck={false} />
-              </label>
+              <SettingsSecretInput id="apify-api-key" label="Apify API key" value={apifyToken}
+                onChange={setApifyToken} placeholder={hasSavedApifyToken ? 'Enter a replacement key' : 'apify_api_...'} required />
               <div className="sm-settings-action-row">
                 <button type="submit" disabled={isSavingApify} className="sm-settings-button sm-settings-primary">
                   {isSavingApify ? 'Saving…' : 'Save Apify Key'}
@@ -382,13 +379,10 @@ export default function SettingsPage() {
                     placeholder={getDefaultAiModel(aiProvider)} autoComplete="off" spellCheck={false} />
                 </label>
               </div>
-              <label className="sm-settings-field">
-                <span>API Key</span>
-                <input required={!hasSavedAiApiKey} type="password" value={aiApiKey}
-                  onChange={(event) => setAiApiKey(event.target.value)}
-                  placeholder={hasSavedAiApiKey ? 'Leave blank to keep saved key' : getProviderApiKeyPlaceholder(aiProvider)}
-                  autoComplete="off" spellCheck={false} />
-              </label>
+              <SettingsSecretInput key={aiProvider} id="ai-api-key" label={activeProviderLabel + ' API key'}
+                value={aiApiKey} onChange={setAiApiKey}
+                placeholder={hasSavedAiApiKey ? 'Leave blank to keep saved key' : getProviderApiKeyPlaceholder(aiProvider)}
+                required={!hasSavedAiApiKey} />
               <div className="sm-settings-action-row">
                 <button type="submit" disabled={isSavingAiProvider} className="sm-settings-button sm-settings-primary">
                   {isSavingAiProvider ? 'Saving…' : 'Save ' + activeProviderLabel}
@@ -422,6 +416,50 @@ function SettingsPanelHeading({ id, title, description, children }: { id: string
 
 function savedKeyDetails(length?: number, updatedAt?: string) {
   return [length ? length + ' characters' : '', updatedAt ? 'Updated ' + new Date(updatedAt).toLocaleString() : ''].filter(Boolean).join(' · ') || undefined;
+}
+
+function SettingsSecretInput({ id, label, value, onChange, placeholder, required }: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  required?: boolean;
+}) {
+  const [show, setShow] = useState(false);
+  const visible = show && value.length > 0;
+
+  return (
+    <div className="sm-settings-field">
+      <label htmlFor={id} className="sm-settings-secret-label">API Key</label>
+      <div className="sm-settings-secret"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setShow(false);
+        }}
+        onKeyDown={(event) => { if (event.key === 'Escape') setShow(false); }}>
+        <textarea id={id} aria-label={label} rows={1} wrap="off"
+          required={required} value={value} placeholder={placeholder}
+          autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+          data-revealed={visible} data-1p-ignore data-lpignore="true"
+          onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
+          onChange={(event) => {
+            const nextValue = event.target.value.replace(/[\r\n]/g, '');
+            if (!nextValue) setShow(false);
+            onChange(nextValue);
+          }} />
+        <button type="button" aria-controls={id} aria-label={visible ? 'Hide ' + label : 'Show ' + label}
+          disabled={!value} title={value ? (visible ? 'Hide entered key' : 'Show entered key') : 'Enter a new key to preview it'}
+          onClick={() => setShow((current) => !current)}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+            strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+            <circle cx="12" cy="12" r="2.5" />
+            {visible && <path d="m3 3 18 18" />}
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function SettingsIcon({ name }: { name: 'archive' | 'check' | 'download' | 'lock' }) {

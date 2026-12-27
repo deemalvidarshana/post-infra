@@ -575,7 +575,6 @@ export default function FacebookApifyPage() {
           <p className="sm-tool-context">
             <strong>{page?.pageName || 'Facebook Page'}</strong><span aria-hidden="true">·</span>
             <span>Scrape and download Facebook or TikTok reels into page storage.</span>
-            <code>Page ID: {pageId}</code>
           </p>
         </div>
       </header>
@@ -626,9 +625,6 @@ export default function FacebookApifyPage() {
               )}
             </button>
           </div>
-          <div className="sm-tool-foot">
-            <p>Supports Facebook Reels and TikTok video URLs.</p>
-          </div>
           {scrapeMessage && <p className="sm-tool-notice" role="status">{scrapeMessage}</p>}
         </form>
       </section>
@@ -644,7 +640,7 @@ export default function FacebookApifyPage() {
           <div className="sm-acquisition-actions flex flex-wrap items-center gap-2">
             <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleLogPosts.length} shown / {uploadableLogPosts.length} ready / {stoppableLogPosts.length} running</span>
             <label className="sm-tool-scrape-date">
-              <span>Scrape date</span>
+              <span className="sr-only">Scrape date</span>
               <select value={isOlderScrapeDay ? selectedDay : ''} disabled={scrapeDays.length === 0}
                 onChange={(event) => { setScrapeDay(event.target.value); setLogPage(0); }}>
                 <option value="">{latestDay ? 'Latest: ' + scrapeDateLabel(latestDay) : 'No scrape dates'}</option>

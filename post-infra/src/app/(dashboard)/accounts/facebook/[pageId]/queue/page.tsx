@@ -1060,7 +1060,7 @@ export default function QueuePage() {
         <dialog ref={facebookConfirmationDialog} className="sm-ql-send-dialog" aria-labelledby="sm-ql-send-title"
           aria-describedby="sm-ql-send-description" onClose={clearFacebookConfirmation}
           onCancel={(event) => { event.preventDefault(); closeFacebookConfirmation(); }}>
-          {facebookConfirmation && <form method="dialog" className="sm-ql-send-form" onSubmit={(event) => void handleSendToFacebook(event)}>
+          {facebookConfirmation && <form method="dialog" autoComplete="off" className="sm-ql-send-form" onSubmit={(event) => void handleSendToFacebook(event)}>
             <h3 id="sm-ql-send-title">Confirm send to Facebook</h3>
             <div className="sm-ql-send-description" id="sm-ql-send-description">
               <p>{facebookConfirmation.jobs.length === 1
@@ -1071,9 +1071,9 @@ export default function QueuePage() {
               <p>Nothing publishes now. Stories, if enabled, still publish separately at the scheduled time.</p>
             </div>
             <label htmlFor="sm-ql-operator-email">Post-Infra account email</label>
-            <input id="sm-ql-operator-email" name="operatorEmail" type="email" autoComplete="username" maxLength={254} required />
+            <input id="sm-ql-operator-email" name="operatorEmail" type="email" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={254} required />
             <label htmlFor="sm-ql-operator-password">Post-Infra account password</label>
-            <input id="sm-ql-operator-password" name="operatorPassword" type="password" autoComplete="current-password" maxLength={1024} required />
+            <input id="sm-ql-operator-password" name="operatorPassword" type="password" autoComplete="off" data-1p-ignore data-lpignore="true" maxLength={1024} required />
             <label className="sm-q-check mt-2" htmlFor="sm-ql-auto-delete-copy">
               <input id="sm-ql-auto-delete-copy" name="autoDeleteLocalCopy" type="checkbox" className="sm-ql-check !w-4 !p-0 shrink-0"
                 aria-describedby="sm-ql-auto-delete-help" />
