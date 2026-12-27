@@ -6,6 +6,12 @@ using Smapi.API.Data;
 using Smapi.API.Models;
 using Smapi.API.Services;
 
+if (args.Contains("--page-upcoming-only"))
+{
+    await FacebookPageUpcomingHarness.RunAsync();
+    return;
+}
+
 if (args.Contains("--scraper-history-only"))
 {
     await ScraperHistoryHarness.RunAsync();

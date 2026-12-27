@@ -21,6 +21,11 @@
 .sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true] {background:#e9eae1;}
 .sm-editorial-facebook .sm-account-directory tbody tr[data-selected=false]:hover {background:#f1f5ed;}
 .sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true] td:first-child {box-shadow:inset 2px 0 var(--sm-accent);}
+.sm-editorial-facebook .sm-directory-page-cell {display:flex;align-items:center;gap:6px;}
+.sm-editorial-facebook .sm-directory-star {display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:4px;color:var(--sm-ink);}
+.sm-editorial-facebook .sm-directory-star:hover {background:var(--fb-muted-bg);}
+.sm-editorial-facebook .sm-directory-star[aria-pressed=true] {color:var(--sm-accent);}
+.sm-editorial-facebook .sm-account-directory .sm-directory-upcoming {text-align:right;}
 .sm-editorial-facebook .sm-directory-page {display:block;width:100%;text-align:left;min-height:22px;font-weight:700;color:var(--sm-ink);}
 .sm-editorial-facebook .sm-directory-name {white-space:normal;overflow-wrap:anywhere;}
 .sm-directory-storage,.sm-directory-id {font: .78rem ui-monospace,monospace;}
@@ -58,7 +63,7 @@
 .sm-editorial-facebook .sm-account-directory :is(td,th) {padding:12px;font-size:14px;}
 .sm-editorial-facebook .sm-account-directory th {font-size:12px;}
 .sm-editorial-facebook .sm-account-directory tbody tr[data-selected=true] {background:#eae9e3;}
-.sm-directory-storage,.sm-directory-id {font:12px var(--stitch-mono);}
+.sm-directory-storage,.sm-directory-id,.sm-directory-upcoming:is(td) {font:12px var(--stitch-mono);}
 .sm-editorial-facebook .sm-account-detail {border-radius:0;padding:24px;background:#fdfcf7;}
 .sm-editorial-facebook .sm-account-hero h2 {font:600 22px/28px var(--stitch-serif);}
 .sm-editorial-facebook .sm-detail-facts {margin-top:24px;gap:8px;}

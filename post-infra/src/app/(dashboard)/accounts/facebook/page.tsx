@@ -2,6 +2,7 @@
 
 import './facebook-editorial.css';
 import Link from 'next/link';
+import { Star } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface FBPage {
@@ -43,11 +44,33 @@ interface FacebookPageStorageStatsApi {
   userId: string;
   pageId: string;
   storageBytes: number;
+  futureScheduledCount?: number;
 }
+
+const FAVORITES_STORAGE_KEY = 'post-infra:facebook-page-favorites:v1';
 
 export default function FacebookAccountsPage() {
   const [userId, setUserId] = useState('');
   const [pages, setPages] = useState<FBPage[]>([]);
+  const [favorites, setFavorites] = useState<Set<string>>(() => new Set());
+  const favoritesRef = useRef(favorites);
+  const orderedPages = [...pages].sort((a, b) =>
+    Number(favorites.has(favoriteKey(b))) - Number(favorites.has(favoriteKey(a)))
+  );
+
+  function toggleFavorite(page: FBPage) {
+    const key = favoriteKey(page);
+    const next = new Set(favoritesRef.current);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    try {
+      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify([...next]));
+    } catch {
+      // Preferences still work for the current tab if storage is unavailable.
+    }
+    favoritesRef.current = next;
+    setFavorites(next);
+  }
   const [selectedPageKey, setSelectedPageKey] = useState<string | null>(null);
   const detailRef = useRef<HTMLElement | null>(null);
   const activePage = pages.find((page) => pageSelectionKey(page) === selectedPageKey) ?? pages[0];
@@ -60,6 +83,7 @@ export default function FacebookAccountsPage() {
     }
   }
   const [metaApps, setMetaApps] = useState<FacebookMetaAppApi[]>([]);
+  const [scheduledCountsReady, setScheduledCountsReady] = useState(false);
   const [pageStorageStats, setPageStorageStats] = useState<Record<string, FacebookPageStorageStatsApi>>({});
   const [message, setMessage] = useState('');
   const [modalMessage, setModalMessage] = useState('');
@@ -110,6 +134,9 @@ export default function FacebookAccountsPage() {
 
       if (storageStatsResponse.ok) {
         const statsData = await storageStatsResponse.json();
+        setScheduledCountsReady(
+          storageStatsResponse.headers.get('X-Facebook-Page-Upcoming-Counts') === '1' && Array.isArray(statsData)
+        );
         setPageStorageStats(
           Array.isArray(statsData)
             ? (statsData as FacebookPageStorageStatsApi[]).reduce<Record<string, FacebookPageStorageStatsApi>>((accumulator, item) => {
@@ -120,8 +147,10 @@ export default function FacebookAccountsPage() {
         );
       } else {
         setPageStorageStats({});
+        setScheduledCountsReady(false);
       }
     } catch {
+      setScheduledCountsReady(false);
       setMessage('Failed to fetch Facebook pages from the backend.');
     } finally {
       setIsLoading(false);
@@ -141,6 +170,31 @@ export default function FacebookAccountsPage() {
 
     void fetchPages(storedUserId);
   }, [fetchPages, userId]);
+
+  useEffect(() => {
+    function refreshFavorites() {
+      let values: unknown;
+      try {
+        values = JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? '[]');
+      } catch {
+        values = [];
+      }
+      const next = new Set(Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
+      favoritesRef.current = next;
+      setFavorites(next);
+    }
+
+    function handleStorage(event: StorageEvent) {
+      if (event.key === FAVORITES_STORAGE_KEY || event.key === null) refreshFavorites();
+    }
+
+    const timer = window.setTimeout(refreshFavorites, 0);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   const resetForm = () => {
     const defaultMetaApp = metaApps.find((item) => item.isDefault) ?? metaApps[0];
@@ -321,21 +375,47 @@ export default function FacebookAccountsPage() {
           {pages.length ? (
             <div className="sm-account-directory">
               <table>
-                <thead><tr>{['Page', 'Page ID', 'Meta App', 'Storage'].map((title) => <th key={title} scope="col">{title}</th>)}</tr></thead>
+                <thead><tr>
+                  <th scope="col">Page</th>
+                  <th scope="col">Page ID</th>
+                  <th scope="col">Meta App</th>
+                  <th scope="col" className="sm-directory-upcoming" title="Future videos in the local queue plus videos confirmed as scheduled on Facebook">Upcoming</th>
+                  <th scope="col">Storage</th>
+                </tr></thead>
                 <tbody>
-                  {pages.map((page) => {
+                  {orderedPages.map((page) => {
                     const key = pageSelectionKey(page);
+                    const isFavorite = favorites.has(favoriteKey(page));
+                    const stats = pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)];
                     const isSelected = activePage != null && pageSelectionKey(activePage) === key;
                     return (
                       <tr key={key} data-selected={isSelected} onClick={() => selectPage(page)}>
                         <td>
-                          <button type="button" className="sm-directory-page" aria-pressed={isSelected} aria-controls="sm-selected-page">
-                            <span className="sm-directory-name">{page.name}</span>
-                          </button>
+                          <div className="sm-directory-page-cell">
+                            <button
+                              type="button"
+                              className="sm-directory-star"
+                              aria-pressed={isFavorite}
+                              aria-label={`Favorite ${page.name}`}
+                              title={isFavorite ? 'Remove favorite' : 'Add favorite'}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleFavorite(page);
+                              }}
+                            >
+                              <Star size={15} fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
+                            </button>
+                            <button type="button" className="sm-directory-page" aria-pressed={isSelected} aria-controls="sm-selected-page">
+                              <span className="sm-directory-name">{page.name}</span>
+                            </button>
+                          </div>
                         </td>
                         <td className="font-mono sm-directory-id">{page.pageId}</td>
                         <td className="sm-directory-app">{metaAppName(page.facebookMetaAppId, metaApps)}</td>
-                        <td className="tabular-nums sm-directory-storage">{formatStorageGb(pageStorageStats[pageStorageStatsKey(page.userId, page.pageId)]?.storageBytes ?? 0)}</td>
+                        <td className="tabular-nums sm-directory-upcoming">
+                          {scheduledCountsReady ? stats?.futureScheduledCount ?? 0 : <span title="Upcoming count unavailable">–</span>}
+                        </td>
+                        <td className="tabular-nums sm-directory-storage">{formatStorageGb(stats?.storageBytes ?? 0)}</td>
                       </tr>
                     );
                   })}
@@ -570,6 +650,10 @@ function metaAppsHref(userId: string) {
   return trimmedUserId
     ? `/accounts/facebook/meta-apps?userId=${encodeURIComponent(trimmedUserId)}`
     : '/accounts/facebook/meta-apps';
+}
+
+function favoriteKey(page: FBPage) {
+  return JSON.stringify([page.userId, page.pageId]);
 }
 
 function pageSelectionKey(page: FBPage) {

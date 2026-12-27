@@ -93,6 +93,9 @@ namespace Smapi.API.Controllers
                 jobKeysQuery = jobKeysQuery.Where(job => job.UserId == userId);
             }
 
+            var scheduledCounts = await FacebookPageUpcomingJobs.Counts(
+                _context, userId, DateTime.UtcNow).ToListAsync(cancellationToken);
+
             var storageKeys = (await postKeysQuery
                     .Select(post => new PageStorageKey(post.UserId, post.PageId!, post.S3Key!))
                     .ToListAsync(cancellationToken))
@@ -143,10 +146,22 @@ namespace Smapi.API.Controllers
                         StorageBytes = storageBytes
                     };
                 })
-                .OrderBy(item => item.PageId)
-                .ToList();
+                .ToDictionary(item => (item.UserId, item.PageId));
 
-            return Ok(stats);
+            foreach (var item in scheduledCounts)
+            {
+                var key = (item.UserId, item.PageId);
+                if (!stats.TryGetValue(key, out var pageStats))
+                {
+                    pageStats = new FacebookPageStorageStatsResponse { UserId = item.UserId, PageId = item.PageId };
+                    stats.Add(key, pageStats);
+                }
+
+                pageStats.FutureScheduledCount = item.Count;
+            }
+
+            Response.Headers["X-Facebook-Page-Upcoming-Counts"] = "1";
+            return Ok(stats.Values.OrderBy(item => item.PageId));
         }
 
         [HttpGet("facebook/{userId}")]
@@ -1398,5 +1413,7 @@ namespace Smapi.API.Controllers
         public string PageId { get; set; } = string.Empty;
 
         public long StorageBytes { get; set; }
+
+        public int FutureScheduledCount { get; set; }
     }
 }
