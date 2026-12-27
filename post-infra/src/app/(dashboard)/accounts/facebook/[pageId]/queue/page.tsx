@@ -1,6 +1,7 @@
 "use client";
 
 import './queue-editorial.css';
+import { LocalVideoCopyCheck } from '../local-video-copy-check';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -95,6 +96,7 @@ export default function QueuePage() {
   const [userId, setUserId] = useState("");
   const [pages, setPages] = useState<FacebookPageApi[]>([]);
   const [posts, setPosts] = useState<ScrapedPost[]>([]);
+  const localPostKeys = useMemo(() => new Map(posts.map((post) => [post.id, post.s3Key])), [posts]);
   const [jobs, setJobs] = useState<UploadJob[]>([]);
   const [loadedLedgerScope, setLoadedLedgerScope] = useState("");
   const [isSendingToFacebook, setIsSendingToFacebook] = useState(false);
@@ -1141,6 +1143,10 @@ export default function QueuePage() {
                 {job.errorMessage && <small title={job.errorMessage}>{job.errorMessage}</small>}
               </div>
               <div role="cell" data-label="Actions" className="sm-ql-actions">
+                {job.status === "Published" && <LocalVideoCopyCheck storageKeys={[
+                  job.s3Key,
+                  job.facebookPostUrlId ? localPostKeys.get(job.facebookPostUrlId) : undefined,
+                ]} />}
                 {canSendToFacebook(job) && (
                   <button type="button" className="sm-q-button sm-ql-icon-button sm-ql-send-icon"
                     disabled={facebookSendDisabled}

@@ -4,6 +4,7 @@ import './apify-editorial.css';
 import '../queue/queue-editorial.css';
 import '../acquisition-workbench.css';
 import { AcquisitionLedgerIcon } from '../acquisition-ledger-icon';
+import { LocalVideoCopyCheck } from '../local-video-copy-check';
 import { AcquisitionTabs } from '../acquisition-tabs';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -730,6 +731,7 @@ export default function FacebookApifyPage() {
                   )}
                 </div>
                 <div role="cell" data-label="Actions" className="sm-ql-actions">
+                  {post.downloadBlock === 'Published' && <LocalVideoCopyCheck storageKeys={[post.s3Key]} />}
                   {canQueueS3Upload(post) && (
                     <button className="sm-q-button sm-ql-icon-button"
                       type="button"
