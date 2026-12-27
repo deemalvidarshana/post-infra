@@ -11,10 +11,10 @@ namespace Smapi.API.Controllers
     [ApiController]
     public class SettingsController : ControllerBase
     {
-        private const string GlobalApifySettingUserId = "__global__";
-        private const string GlobalOpenRouterSettingUserId = "__global__";
-        private const string GlobalGroqSettingUserId = "__global_groq__";
-        private const string GlobalAiProviderSettingUserId = "__global_ai_provider__";
+        private string GlobalApifySettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global__");
+        private string GlobalOpenRouterSettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global__");
+        private string GlobalGroqSettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global_groq__");
+        private string GlobalAiProviderSettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global_ai_provider__");
         private const string OpenRouterProvider = "openrouter";
         private const string GroqProvider = "groq";
         private const string DefaultOpenRouterModel = "openrouter/free";
@@ -149,7 +149,7 @@ namespace Smapi.API.Controllers
                     .FirstOrDefaultAsync(cancellationToken);
         }
 
-        private static ApifySettingResponse ToResponse(ApifySetting setting)
+        private ApifySettingResponse ToResponse(ApifySetting setting)
         {
             return new ApifySettingResponse
             {
@@ -389,7 +389,7 @@ namespace Smapi.API.Controllers
                 .FirstOrDefaultAsync(cancellationToken);
         }
 
-        private static OpenRouterSettingResponse ToOpenRouterResponse(GeminiSetting setting)
+        private OpenRouterSettingResponse ToOpenRouterResponse(GeminiSetting setting)
         {
             return ToProviderResponse(setting, GlobalOpenRouterSettingUserId);
         }
@@ -585,7 +585,7 @@ namespace Smapi.API.Controllers
             };
         }
 
-        private static string GetProviderSettingUserId(string provider)
+        private string GetProviderSettingUserId(string provider)
         {
             return provider == GroqProvider
                 ? GlobalGroqSettingUserId

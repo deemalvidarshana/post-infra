@@ -45,7 +45,7 @@ namespace Smapi.API.Services
 
         public async Task<IReadOnlyList<ApifyFacebookPostItem>> ScrapePostsAsync(FacebookScrapeRequest request, CancellationToken cancellationToken)
         {
-            var token = await ResolveApiTokenAsync(cancellationToken);
+            var token = await ResolveApiTokenAsync(request.UserId, cancellationToken);
             if (string.IsNullOrWhiteSpace(token))
             {
                 throw new InvalidOperationException("Save an Apify API key in Settings before scraping.");
@@ -67,7 +67,7 @@ namespace Smapi.API.Services
 
         public async Task<IReadOnlyList<ApifyTikTokPostItem>> ScrapePostsAsync(TikTokScrapeRequest request, CancellationToken cancellationToken)
         {
-            var token = await ResolveApiTokenAsync(cancellationToken);
+            var token = await ResolveApiTokenAsync(request.UserId, cancellationToken);
             if (string.IsNullOrWhiteSpace(token))
             {
                 throw new InvalidOperationException("Save an Apify API key in Settings before scraping.");
@@ -119,8 +119,17 @@ namespace Smapi.API.Services
             }
         }
 
-        private async Task<string?> ResolveApiTokenAsync(CancellationToken cancellationToken)
+        private async Task<string?> ResolveApiTokenAsync(string? owner, CancellationToken cancellationToken)
         {
+            if (TenantProviderKeys.IsTenant(owner))
+            {
+                var key = TenantProviderKeys.For(owner, GlobalApifySettingUserId);
+                return await _context.ApifySettings.AsNoTracking()
+                    .Where(setting => setting.UserId == key)
+                    .Select(setting => setting.ApiToken)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
+
             var savedToken = await _context.ApifySettings
                 .AsNoTracking()
                 .Where(item => item.UserId == GlobalApifySettingUserId)

@@ -3,9 +3,22 @@ using Smapi.API.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+var tenantRollout = TenantRollout.Configure(builder.Configuration);
+if (tenantRollout is not null)
+{
+    builder.Services.AddSingleton(tenantRollout);
+    builder.Services.AddHttpClient("TenantIdentity", client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(5);
+        client.MaxResponseContentBufferSize = 16_384;
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false, UseCookies = false, UseProxy = false
+    }).RemoveAllLoggers();
+}
 
 // Add services to the container.
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add(new TenantOwnerFilter()));
 builder.Services.AddOpenApi();
 builder.Services.AddHttpClient<IApifyFacebookPostsClient, ApifyFacebookPostsClient>(client =>
 {
@@ -96,6 +109,7 @@ using (var scope = app.Services.CreateScope())
     {
         var logger = services.GetRequiredService<ILogger<Program>>();
         logger.LogError(ex, "An error occurred during migration.");
+        if (tenantRollout is not null) throw;
     }
 }
 
@@ -109,6 +123,8 @@ app.UseHttpsRedirection();
 
 app.UseCors("AllowFrontend");
 
+app.UseRouting();
+if (tenantRollout is not null) app.UseMiddleware<TenantRequestMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
