@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import Cookies from 'js-cookie';
-import AuthFrame, { AuthGoogleOption } from '../../components/auth/AuthFrame';
+import AuthFrame from '../../components/auth/AuthFrame';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -46,7 +46,6 @@ export default function LoginPage() {
   return (
     <AuthFrame title="Welcome back" intro="Use your work email to sign in.">
       {error && <p role="alert" className="sm-auth-error">{error}</p>}
-      <AuthGoogleOption />
       <form onSubmit={handleSubmit} className="sm-auth-form">
         <label htmlFor="email">Email Address</label>
         <input id="email" type="email" autoComplete="email" placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required />

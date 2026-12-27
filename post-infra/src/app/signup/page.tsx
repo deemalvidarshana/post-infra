@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import Cookies from 'js-cookie';
-import AuthFrame, { AuthGoogleOption } from '../../components/auth/AuthFrame';
+import AuthFrame from '../../components/auth/AuthFrame';
 
 export default function SignUpPage() {
   const [fullName, setFullName] = useState('');
@@ -47,7 +47,6 @@ export default function SignUpPage() {
   return (
     <AuthFrame title="Create your account" intro="Set up your Post-Infra workspace.">
       {error && <p role="alert" className="sm-auth-error">{error}</p>}
-      <AuthGoogleOption />
       <form onSubmit={handleSubmit} className="sm-auth-form">
         <label htmlFor="name">Full Name</label>
         <input id="name" type="text" autoComplete="name" placeholder="Jane Doe" value={fullName} onChange={(e) => setFullName(e.target.value)} />
