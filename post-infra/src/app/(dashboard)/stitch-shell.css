@@ -26,7 +26,9 @@
 @media(max-width:767px) {
   .sm-editorial .sm-desktop-rail {display:none;}
   .sm-mobile-topbar {position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:10px;min-height:62px;padding:7px 14px;background:var(--sm-rail);color:#f0f6f1;border-bottom:1px solid #23443a;}
-  .sm-mobile-brand {display:grid;gap:1px;min-width:0;line-height:1.15;}
+  .sm-mobile-brand {display:flex;align-items:center;gap:8px;min-width:0;line-height:1.15;}
+  .sm-mobile-brand > div {display:grid;gap:1px;min-width:0;}
+  .sm-mobile-brand .sm-post-infra-mark {width:30px;height:30px;}
   .sm-mobile-brand strong {font:600 23px/1 "Crimson Pro",Georgia,serif;}
   .sm-mobile-brand span {font:400 10px/1.4 "PT Sans",system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#bfd0c6;}
   .sm-mobile-menu-button {width:44px;height:44px;flex:none;display:grid;place-items:center;color:#f0f6f1;border:1px solid #365549;border-radius:6px;}
@@ -46,3 +48,5 @@
   .sm-mobile-drawer[open] .sm-mobile-drawer-panel {animation:sm-mobile-drawer-enter .16s ease-out;}
   @keyframes sm-mobile-drawer-enter {from {transform:translateX(-100%);}to {transform:translateX(0);}}
 }
+
+.sm-post-infra-mark {display:block;flex:none;width:36px;height:36px;}

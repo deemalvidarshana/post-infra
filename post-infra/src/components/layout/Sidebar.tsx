@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -106,7 +107,7 @@ export const Sidebar = () => {
           aria-haspopup="dialog" aria-expanded={isDrawerOpen} aria-controls="sm-mobile-drawer" onClick={openDrawer}>
           <MobileRailIcon />
         </button>
-        <div className="sm-mobile-brand"><strong>Post-Infra</strong><span>Social Operations</span></div>
+        <div className="sm-mobile-brand"><PostInfraMark /><div><strong>Post-Infra</strong><span>Social Operations</span></div></div>
       </header>
 
       <dialog ref={mobileDrawer} id="sm-mobile-drawer" className="sm-mobile-drawer"
@@ -114,7 +115,7 @@ export const Sidebar = () => {
         onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
         <nav aria-label="Primary navigation" className="sm-editorial-rail glass-nav sm-mobile-drawer-panel">
           <div className="sm-mobile-drawer-heading">
-            <div className="sm-mobile-brand"><strong id="sm-mobile-drawer-title">Post-Infra</strong><span>Social Operations</span></div>
+            <div className="sm-mobile-brand"><PostInfraMark /><div><strong id="sm-mobile-drawer-title">Post-Infra</strong><span>Social Operations</span></div></div>
             <button type="button" className="sm-mobile-menu-button" aria-label="Close navigation" onClick={closeDrawer}>
               <MobileRailIcon close />
             </button>
@@ -127,9 +128,7 @@ export const Sidebar = () => {
     <nav aria-label="Primary navigation" className="sm-desktop-rail sm-editorial-rail glass-nav z-50 flex w-full flex-col pt-3 font-sans text-[13px] antialiased md:fixed md:inset-y-0 md:left-0 md:w-60 md:pt-6">
       <div className="mb-3 px-4 md:mb-7 md:px-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-400/25 bg-blue-500/15 text-blue-200">
-            <span className="material-symbols-outlined text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>rocket_launch</span>
-          </div>
+          <PostInfraMark />
           <div>
             <h1 className="text-base font-semibold leading-tight tracking-tight text-white">Post-Infra</h1>
             <p className="mt-0.5 text-[10px] uppercase tracking-wider text-slate-400">Social Operations</p>
@@ -165,4 +164,8 @@ function StitchNavIcon({ name }: { name: string }) {
     logout: "M11 3H4v18h7m-1-9h11m-4-4 4 4-4 4",
   };
   return <svg aria-hidden="true" width="16" height="16" className="shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}
+
+function PostInfraMark() {
+  return <Image src="/post-infra-mark.svg" alt="" width={36} height={36} unoptimized className="sm-post-infra-mark" />;
 }
