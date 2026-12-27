@@ -106,127 +106,99 @@ export default function StorageManagerPage() {
   const files = entries.filter((entry) => entry.kind === "file").length;
 
   return (
-    <div className="sm-editorial-storage min-w-0 space-y-6 animate-in fade-in duration-700">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Storage Manager</h1>
-          <p className="mt-1 text-sm text-neutral-400">
-            Browse local VPS video folders, check GB usage by client/page, and delete files or folders when needed.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => loadStorage(currentPath)}
-          disabled={isLoading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 disabled:opacity-50"
-        >
-          <span className={`material-symbols-outlined text-sm ${isLoading ? "animate-spin" : ""}`}>sync</span>
-          {isLoading ? "Refreshing" : "Refresh"}
-        </button>
-      </div>
-
-      {message && (
-        <div className="rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
-          {message}
-        </div>
-      )}
-
-      <div className="sm-storage-summary">
-        <MetricCard title="Current Folder" value={formatStorage(browserData?.sizeBytes ?? 0)} icon="database" />
-        <MetricCard title="Folders" value={String(folders)} icon="folder" />
-        <MetricCard title="Files" value={String(files)} icon="movie" />
-      </div>
-
-      <div className="glass-panel rounded-xl border border-white/5 overflow-hidden">
-        <div className="border-b border-white/5 p-5 space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
+    <div className="sm-editorial-storage">
+      <header className="sm-storage-header">
+        <div className="sm-storage-title">
+          <h1>Storage Manager</h1>
+          <nav className="sm-storage-path" aria-label="Storage path">
             {breadcrumbs.map((breadcrumb, index) => (
               <React.Fragment key={breadcrumb.path || "root"}>
-                {index > 0 && <span className="text-neutral-600">/</span>}
+                {index > 0 && <span aria-hidden="true">/</span>}
                 <button
                   type="button"
+                  aria-current={index === breadcrumbs.length - 1 ? "location" : undefined}
                   onClick={() => loadStorage(breadcrumb.path)}
-                  className={`rounded px-2 py-1 transition-colors ${
-                    index === breadcrumbs.length - 1
-                      ? "bg-blue-500/10 text-blue-200"
-                      : "text-neutral-400 hover:bg-white/5 hover:text-white"
-                  }`}
                 >
                   {breadcrumb.name}
                 </button>
               </React.Fragment>
             ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs text-neutral-500">
-            <span className="inline-flex items-center gap-1">
-              <span className="material-symbols-outlined text-sm">shield_lock</span>
-              Delete is locked to the configured downloads folder only.
-            </span>
-            {browserData?.parentPath !== null && browserData?.parentPath !== undefined && (
-              <button
-                type="button"
-                onClick={() => loadStorage(browserData.parentPath || "")}
-                className="inline-flex items-center gap-1 rounded border border-white/10 px-3 py-1.5 text-neutral-300 hover:bg-white/5 hover:text-white"
-              >
-                <span className="material-symbols-outlined text-sm">arrow_upward</span>
-                Up one folder
-              </button>
-            )}
-          </div>
+          </nav>
         </div>
+        <div className="sm-storage-header-actions">
+          <dl className="sm-storage-summary">
+            <div><dt>Folder Size</dt><dd>{formatStorage(browserData?.sizeBytes ?? 0)}</dd></div>
+            <div><dt>Folders</dt><dd>{folders}</dd></div>
+            <div><dt>Files</dt><dd>{files}</dd></div>
+          </dl>
+          <button type="button" onClick={() => loadStorage(currentPath)} disabled={isLoading} className="sm-ui-button">
+            <span aria-hidden="true" className={`material-symbols-outlined ${isLoading ? "animate-spin" : ""}`}>sync</span>
+            {isLoading ? "Refreshing" : "Refresh"}
+          </button>
+        </div>
+      </header>
 
-<div className="sm-storage-workspace p-3 sm:p-4">
-          <aside className="sm-workspace-panel" aria-label="Folders">
-            <div className="sm-panel-heading"><div><h2>Folders</h2><p>Browse this location</p></div><span className="sm-index-count">{folders}</span></div>
-            <ul className="sm-folder-list">
-              {entries.filter((entry) => entry.kind === "folder").map((entry) => (
-                <li key={entry.relativePath} className="sm-folder-line">
-                  <button type="button" className="sm-folder-link" onClick={() => loadStorage(entry.relativePath)}>
-                    <span aria-hidden="true" className="material-symbols-outlined">folder</span>
-                    <span className="min-w-0"><span className="sm-folder-name">{entry.name}</span><span className="sm-folder-size">{formatStorage(entry.sizeBytes)} · {formatDate(entry.modifiedAtUtc)}</span></span>
-                  </button>
-                  <button type="button" title="Delete folder" aria-label={`Delete folder ${entry.name}`} onClick={() => deleteEntry(entry)} disabled={deletingPath === entry.relativePath} className="sm-ui-button sm-ui-danger"><span aria-hidden="true" className="material-symbols-outlined text-sm">delete</span></button>
-                </li>
+      {message && <p className="sm-storage-message" role="status">{message}</p>}
+
+      <div className="sm-storage-browser">
+        <aside className="sm-storage-folders" aria-labelledby="sm-folder-heading">
+          <h2 id="sm-folder-heading">Folders ({folders})</h2>
+          <ul className="sm-storage-folder-scroll" tabIndex={folders > 0 ? 0 : undefined} aria-labelledby="sm-folder-heading">
+            {entries.filter((entry) => entry.kind === "folder").map((entry) => (
+              <li key={entry.relativePath} className="sm-storage-folder-row">
+                <button type="button" className="sm-storage-folder-open" onClick={() => loadStorage(entry.relativePath)}>
+                  <span aria-hidden="true" className="material-symbols-outlined">folder</span>
+                  <span className="sm-storage-folder-name">{entry.name}</span>
+                  <span className="sm-storage-number">{formatStorage(entry.sizeBytes)}</span>
+                </button>
+                <button type="button" title={`Delete folder ${entry.name}`} aria-label={`Delete folder ${entry.name}`} onClick={() => deleteEntry(entry)} disabled={deletingPath === entry.relativePath} className="sm-storage-delete">
+                  <span aria-hidden="true" className="material-symbols-outlined">delete</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!isLoading && folders === 0 && <p className="sm-storage-empty">No subfolders here.</p>}
+        </aside>
+        <section className="sm-storage-files" aria-label="Files in folder">
+          <table>
+            <thead><tr><th scope="col">File</th><th scope="col">Modified</th><th scope="col">Size</th><th scope="col">Action</th></tr></thead>
+            <tbody>
+              {entries.filter((entry) => entry.kind === "file").map((entry) => (
+                <tr key={entry.relativePath}>
+                  <td><span className="sm-storage-file-name" title={entry.relativePath}>
+                    <span aria-hidden="true" className="material-symbols-outlined">{storageFileIcon(entry.name)}</span>
+                    {entry.name}
+                  </span></td>
+                  <td className="sm-storage-number">{formatDate(entry.modifiedAtUtc)}</td>
+                  <td className="sm-storage-number">{formatStorage(entry.sizeBytes)}</td>
+                  <td><button type="button" title={`Delete ${entry.name}`} aria-label={deletingPath === entry.relativePath ? `Deleting ${entry.name}` : `Delete ${entry.name}`} onClick={() => deleteEntry(entry)} disabled={deletingPath === entry.relativePath} className="sm-storage-delete">
+                    <span aria-hidden="true" className={`material-symbols-outlined ${deletingPath === entry.relativePath ? "animate-spin" : ""}`}>{deletingPath === entry.relativePath ? "sync" : "delete"}</span>
+                  </button></td>
+                </tr>
               ))}
-            </ul>
-            {!isLoading && folders === 0 && <p className="sm-empty-copy">No subfolders here.</p>}
-          </aside>
-          <section className="sm-workspace-panel overflow-hidden" aria-label="Files">
-            <div className="sm-panel-heading"><div><h2>Files</h2><p>Contents of this folder</p></div><span className="sm-index-count">{files}</span></div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[500px] text-left text-sm">
-                <thead className="text-xs text-neutral-500"><tr><th className="px-4 py-3">File</th><th className="px-4 py-3">Size</th><th className="px-4 py-3">Modified</th><th className="px-4 py-3 text-right">Action</th></tr></thead>
-                <tbody className="divide-y divide-white/10">
-                  {entries.filter((entry) => entry.kind === "file").map((entry) => (
-                    <tr key={entry.relativePath}>
-                      <td className="px-4 py-3"><strong className="block max-w-[340px] truncate">{entry.name}</strong><span className="block max-w-[340px] truncate text-xs text-neutral-500">{entry.relativePath}</span></td>
-                      <td className="px-4 py-3">{formatStorage(entry.sizeBytes)}</td>
-                      <td className="px-4 py-3 text-neutral-500">{formatDate(entry.modifiedAtUtc)}</td>
-                      <td className="px-4 py-3 text-right"><button type="button" onClick={() => deleteEntry(entry)} disabled={deletingPath === entry.relativePath} className="sm-ui-button sm-ui-danger">{deletingPath === entry.relativePath ? "Deleting" : "Delete"}</button></td>
-                    </tr>
-                  ))}
-                  {!isLoading && files === 0 && <tr><td colSpan={4} className="px-4 py-12 text-center text-sm text-neutral-500">No files in this folder.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </div>
+              {!isLoading && files === 0 && <tr><td colSpan={4} className="sm-storage-empty">No files in this folder.</td></tr>}
+            </tbody>
+          </table>
+        </section>
       </div>
+
+      <footer className="sm-storage-note">
+        <span><span aria-hidden="true" className="material-symbols-outlined">shield_lock</span> Delete is locked to the configured downloads folder only.</span>
+        {browserData?.parentPath !== null && browserData?.parentPath !== undefined && (
+          <button type="button" onClick={() => loadStorage(browserData.parentPath || "")} className="sm-ui-button">
+            <span aria-hidden="true" className="material-symbols-outlined">arrow_upward</span>
+            Up one folder
+          </button>
+        )}
+      </footer>
     </div>
   );
 }
 
-function MetricCard({ title, value, icon }: { title: string; value: string; icon: string }) {
-  return (
-    <div className="glass-panel rounded-xl border border-white/5 p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">{title}</p>
-        <span className="material-symbols-outlined text-neutral-500">{icon}</span>
-      </div>
-      <p className="text-3xl font-bold text-white">{value}</p>
-    </div>
-  );
+function storageFileIcon(name: string) {
+  if (/\.(mp4|mov|webm|mkv|avi)$/i.test(name)) return "movie";
+  if (/\.(jpe?g|png|gif|webp|avif)$/i.test(name)) return "image";
+  return "draft";
 }
 
 function formatStorage(bytes: number) {
