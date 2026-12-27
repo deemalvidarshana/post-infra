@@ -268,3 +268,7 @@
 .sm-fb-import-reconnect:disabled {opacity:.55;cursor:not-allowed;}
 .sm-fb-import-footer {justify-content:space-between;}
 .sm-fb-import-buttons :disabled,.sm-fb-import-footer :disabled {opacity:.55;cursor:not-allowed;}
+
+.sm-key-reveal-dialog { width:min(100% - 32px, 440px); margin:auto; max-height:90dvh; overflow:auto; color:var(--sm-ink); }
+.sm-key-reveal-dialog::backdrop { background:#15241c70; }
+.sm-key-reveal-dialog .sm-settings-panel-heading { margin-bottom:14px; }

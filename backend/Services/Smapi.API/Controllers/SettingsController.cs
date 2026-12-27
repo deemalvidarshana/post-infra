@@ -15,6 +15,9 @@ namespace Smapi.API.Controllers
         private string GlobalOpenRouterSettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global__");
         private string GlobalGroqSettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global_groq__");
         private string GlobalAiProviderSettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global_ai_provider__");
+        private string GlobalAiRouterSettingUserId => TenantProviderKeys.For(TenantRequest.Get(HttpContext)?.Owner, "__global_airouter__");
+        private const string AiRouterProvider = "airouter";
+        private const string DefaultAiRouterModel = "@cf/google/gemma-4-26b-a4b-it";
         private const string OpenRouterProvider = "openrouter";
         private const string GroqProvider = "groq";
         private const string DefaultOpenRouterModel = "openrouter/free";
@@ -183,16 +186,20 @@ namespace Smapi.API.Controllers
             var openRouterSetting = await FindProviderSettingAsync(OpenRouterProvider, cancellationToken);
             var groqSetting = await FindProviderSettingAsync(GroqProvider, cancellationToken);
 
+            var aiRouterSetting = await FindProviderSettingAsync(AiRouterProvider, cancellationToken);
             if (string.IsNullOrWhiteSpace(activeProvider))
             {
-                activeProvider = ResolveDefaultActiveProvider(openRouterSetting, groqSetting);
+                activeProvider = ResolveDefaultActiveProvider(openRouterSetting, groqSetting, aiRouterSetting);
             }
 
-            var activeSetting = string.Equals(activeProvider, GroqProvider, StringComparison.OrdinalIgnoreCase)
-                ? groqSetting
-                : openRouterSetting;
+            var activeSetting = activeProvider switch
+            {
+                GroqProvider => groqSetting,
+                AiRouterProvider => aiRouterSetting,
+                _ => openRouterSetting
+            };
 
-            return Ok(ToAiProviderResponse(activeProvider, activeSetting, openRouterSetting, groqSetting));
+            return Ok(ToAiProviderResponse(activeProvider, activeSetting, openRouterSetting, groqSetting, aiRouterSetting));
         }
 
         [HttpGet("openrouter/{userId}")]
@@ -309,7 +316,7 @@ namespace Smapi.API.Controllers
 
             if (provider is null)
             {
-                return BadRequest(new { success = false, message = "AI provider must be OpenRouter or Groq." });
+                return BadRequest(new { success = false, message = "AI provider must be OpenRouter, Groq or AI Router." });
             }
 
             if (string.IsNullOrWhiteSpace(model))
@@ -338,12 +345,42 @@ namespace Smapi.API.Controllers
                 ? setting
                 : await FindProviderSettingAsync(GroqProvider, cancellationToken);
 
+            var aiRouterSetting = provider == AiRouterProvider
+                ? setting
+                : await FindProviderSettingAsync(AiRouterProvider, cancellationToken);
             return Ok(new
             {
                 success = true,
                 message = $"{GetProviderLabel(provider)} settings saved successfully.",
-                settings = ToAiProviderResponse(provider, setting, openRouterSetting, groqSetting)
+                settings = ToAiProviderResponse(provider, setting, openRouterSetting, groqSetting, aiRouterSetting)
             });
+        }
+
+        public sealed record RevealProviderKeyRequest(string? Email, string? Password);
+
+        [HttpPost("ai/{provider}/reveal")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> RevealProviderKey(
+            string provider, [FromBody] RevealProviderKeyRequest request,
+            [FromServices] FacebookNativeScheduleOperatorVerifier verifier, CancellationToken cancellationToken)
+        {
+            var account = TenantRequest.Get(HttpContext);
+            if (account is null) return Unauthorized();
+            var selected = NormalizeProvider(provider);
+            if (selected is null) return NotFound();
+            if (request.Email is not { Length: > 0 and <= 320 }
+                || request.Password is not { Length: > 0 and <= 1024 })
+                return BadRequest(new { message = "Enter your Post-Infra login email and password." });
+
+            var result = await verifier.VerifyAsync(request.Email.Trim(), request.Password, cancellationToken, account.AccountId);
+            if (result == FacebookOperatorVerification.Throttled) return StatusCode(429);
+            if (result == FacebookOperatorVerification.Unavailable) return StatusCode(503);
+            if (result != FacebookOperatorVerification.Approved) return Unauthorized();
+
+            // Only the exact provider row belonging to this verified account is eligible; no fallback.
+            var saved = await FindProviderSettingAsync(selected, cancellationToken);
+            if (string.IsNullOrWhiteSpace(saved?.ApiKey)) return NotFound();
+            return Ok(new { apiKey = saved.ApiKey });
         }
 
         [HttpGet("gemini")]
@@ -381,9 +418,11 @@ namespace Smapi.API.Controllers
                 return setting;
             }
 
+            if (TenantRequest.Get(HttpContext) is { IsLegacy: false }) return null;
             return await _context.GeminiSettings
                 .AsNoTracking()
                 .Where(item => item.UserId != GlobalGroqSettingUserId
+                    && item.UserId != GlobalAiRouterSettingUserId
                     && item.UserId != GlobalAiProviderSettingUserId)
                 .OrderByDescending(item => item.UpdatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
@@ -513,17 +552,19 @@ namespace Smapi.API.Controllers
             return existing;
         }
 
-        private static AiProviderSettingResponse ToAiProviderResponse(
+        private AiProviderSettingResponse ToAiProviderResponse(
             string activeProvider,
             GeminiSetting? activeSetting,
             GeminiSetting? openRouterSetting,
-            GeminiSetting? groqSetting)
+            GeminiSetting? groqSetting,
+            GeminiSetting? aiRouterSetting)
         {
             activeProvider = NormalizeProvider(activeProvider) ?? GroqProvider;
             var activeOption = ToAiProviderOption(activeProvider, activeSetting, activeProvider);
 
             return new AiProviderSettingResponse
             {
+                CanRevealSavedKeys = TenantRequest.Get(HttpContext) is not null,
                 ActiveProvider = activeProvider,
                 Provider = activeProvider,
                 Label = activeOption.Label,
@@ -534,7 +575,8 @@ namespace Smapi.API.Controllers
                 Providers = new[]
                 {
                     ToAiProviderOption(OpenRouterProvider, openRouterSetting, activeProvider),
-                    ToAiProviderOption(GroqProvider, groqSetting, activeProvider)
+                    ToAiProviderOption(GroqProvider, groqSetting, activeProvider),
+                    ToAiProviderOption(AiRouterProvider, aiRouterSetting, activeProvider)
                 }
             };
         }
@@ -559,7 +601,8 @@ namespace Smapi.API.Controllers
 
         private static string ResolveDefaultActiveProvider(
             GeminiSetting? openRouterSetting,
-            GeminiSetting? groqSetting)
+            GeminiSetting? groqSetting,
+            GeminiSetting? aiRouterSetting)
         {
             if (groqSetting is not null && !string.IsNullOrWhiteSpace(groqSetting.ApiKey))
             {
@@ -571,7 +614,7 @@ namespace Smapi.API.Controllers
                 return OpenRouterProvider;
             }
 
-            return GroqProvider;
+            return string.IsNullOrWhiteSpace(aiRouterSetting?.ApiKey) ? GroqProvider : AiRouterProvider;
         }
 
         private static string? NormalizeProvider(string? provider)
@@ -581,27 +624,39 @@ namespace Smapi.API.Controllers
             {
                 OpenRouterProvider => OpenRouterProvider,
                 GroqProvider => GroqProvider,
+                AiRouterProvider => AiRouterProvider,
                 _ => null
             };
         }
 
         private string GetProviderSettingUserId(string provider)
         {
-            return provider == GroqProvider
-                ? GlobalGroqSettingUserId
-                : GlobalOpenRouterSettingUserId;
+            return provider switch
+            {
+                GroqProvider => GlobalGroqSettingUserId,
+                AiRouterProvider => GlobalAiRouterSettingUserId,
+                _ => GlobalOpenRouterSettingUserId
+            };
         }
 
         private static string GetDefaultModel(string provider)
         {
-            return provider == GroqProvider
-                ? DefaultGroqModel
-                : DefaultOpenRouterModel;
+            return provider switch
+            {
+                GroqProvider => DefaultGroqModel,
+                AiRouterProvider => DefaultAiRouterModel,
+                _ => DefaultOpenRouterModel
+            };
         }
 
         private static string GetProviderLabel(string provider)
         {
-            return provider == GroqProvider ? "Groq" : "OpenRouter";
+            return provider switch
+            {
+                GroqProvider => "Groq",
+                AiRouterProvider => "AI Router",
+                _ => "OpenRouter"
+            };
         }
     }
 }

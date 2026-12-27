@@ -70,6 +70,7 @@ namespace Smapi.API.Models.DTOs
 
     public class AiProviderSettingResponse
     {
+        public bool CanRevealSavedKeys { get; set; }
         public string ActiveProvider { get; set; } = string.Empty;
 
         public string Provider { get; set; } = string.Empty;

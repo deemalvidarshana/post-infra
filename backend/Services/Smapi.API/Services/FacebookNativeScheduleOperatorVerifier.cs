@@ -38,6 +38,8 @@ public sealed class FacebookNativeScheduleOperatorVerifier(
             var login = environment.IsEnvironment("Testing")
                 && configuration.GetValue("FacebookNativeScheduling:UseLoopbackIdentityFixture", false)
                 ? TestLogin : IdentityLogin;
+            if (authenticatedAccountId is not null && TenantRollout.Configure(configuration) is { } tenantRollout)
+                login = new Uri(tenantRollout.Session, "login");
             using var request = new HttpRequestMessage(HttpMethod.Post, login)
             {
                 Content = JsonContent.Create(new { email, password })

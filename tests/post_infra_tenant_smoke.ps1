@@ -34,12 +34,14 @@ try {
  $auth='http://127.0.0.1:3193/api/auth'
  WaitLocal "$auth/session"
  $tokens=@()
+ $passwords=@()
  foreach($n in @(1,2)){
   $pass='Local-'+[Guid]::NewGuid().ToString('N')+'!7z'
   Expect (Req 'POST' "$auth/register" @{} @{email="fixture-$n@example.test";password=$pass;fullName="Fixture $n"}) 200 'Fixture signup'
   $login=Req 'POST' "$auth/login" @{} @{email="fixture-$n@example.test";password=$pass}
   Expect $login 200 'Fixture login'
   $tokens+=(ConvertFrom-Json $login.Content).token
+  $passwords+=$pass
  }
  $a=@{Authorization="Bearer $($tokens[0])"}; $b=@{Authorization="Bearer $($tokens[1])"}
  $session=Req 'GET' "$auth/session" $a $null
@@ -73,6 +75,26 @@ try {
  $bSettings=Req 'GET' "$u/Settings/apify" $b $null
  Expect $bSettings 200 'Get provider B'
  if($bSettings.Content.Contains('fixture-provider-a')) {throw 'Returned other account provider'}
+ Expect (Req 'GET' "$u/Settings/ai" $b $null) 200 'Empty AI settings for B'
+ Expect (Req 'PUT' "$u/Settings/ai" $a @{provider='airouter';model='fixture-a';apiKey='fixture-ai-a'}) 200 'Save AI Router A'
+ $emptyB=ConvertFrom-Json ((Req 'GET' "$u/Settings/ai" $b $null).Content)
+ if($emptyB.hasApiKey -or ($emptyB.providers | Where-Object hasApiKey)) {throw 'New account inherited a key'}
+ Expect (Req 'PUT' "$u/Settings/ai" $b @{provider='airouter';model='fixture-b';apiKey='fixture-ai-b'}) 200 'Save AI Router B'
+ $savedA=Req 'GET' "$u/Settings/ai" $a $null
+ if(!$savedA.Content.Contains('fixture-a') -or $savedA.Content.Contains('fixture-ai-a') -or $savedA.Content.Contains('fixture-b')) {throw 'Unsafe metadata response'}
+ $reveal="$u/Settings/ai/airouter/reveal"
+ $credentialsA=@{email='fixture-1@example.test';password=$passwords[0]}
+ $credentialsB=@{email='fixture-2@example.test';password=$passwords[1]}
+ Expect (Req 'POST' $reveal @{} $credentialsA) 401 'No session reveal'
+ Expect (Req 'POST' $reveal $b $credentialsA) 401 'Other account credentials do not unlock key'
+ Expect (Req 'POST' $reveal $a @{email='fixture-1@example.test';password='wrong-password'}) 401 'Wrong password does not unlock key'
+ $resultA=Req 'POST' $reveal $a $credentialsA
+ $resultB=Req 'POST' $reveal $b $credentialsB
+ Expect $resultA 200 'Reveal only A'
+ Expect $resultB 200 'Reveal only B'
+ if((ConvertFrom-Json $resultA.Content).apiKey -ne 'fixture-ai-a' -or (ConvertFrom-Json $resultB.Content).apiKey -ne 'fixture-ai-b') {throw 'Wrong account key'}
+ if(($resultA.Headers['Cache-Control'] -join ',') -notmatch 'no-store') {throw 'Reveal must not be cacheable'}
+ Expect (Req 'POST' "$u/Settings/ai/openrouter/reveal" $a $credentialsA) 404 'No fallback to a different provider'
  Expect (Req 'GET' "$u/Backup/download" $b $null) 403 'Deny host-wide export'
  Expect (Req 'GET' "$u/StorageBrowser" $b $null) 200 'New account storage'
  $foreign=Join-Path $env:LocalStorage__RootPath 'legacy-fixture'

@@ -2,7 +2,7 @@ namespace Smapi.API.Services;
 
 internal static class TenantProviderKeys
 {
-    private static readonly string[] Known = ["__global__", "__global_groq__", "__global_ai_provider__"];
+    private static readonly string[] Known = ["__global__", "__global_groq__", "__global_airouter__", "__global_ai_provider__"];
 
     public static bool IsTenant(string? owner) => owner?.StartsWith("acct:", StringComparison.Ordinal) == true;
 

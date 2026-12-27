@@ -139,14 +139,14 @@ function buildForwardHeaders(request: NextRequest) {
 
   headers.forEach((value, key) => {
     if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase())) {
-      if (key.toLowerCase() !== "cookie" && key.toLowerCase() !== "authorization") {
+      if (key.toLowerCase() !== "cookie" && key.toLowerCase() !== "x-postinfra-session") {
         forwarded.set(key, value);
       }
     }
   });
 
   const token = request.cookies.get("auth_token")?.value;
-  if (token) forwarded.set("authorization", `Bearer ${token}`);
+  if (token) forwarded.set("x-postinfra-session", `Bearer ${token}`);
 
   return forwarded;
 }
@@ -156,7 +156,7 @@ function buildResponseHeaders(headers: Headers) {
 
   headers.forEach((value, key) => {
     if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase())) {
-      if (key.toLowerCase() !== "cookie" && key.toLowerCase() !== "authorization") {
+      if (key.toLowerCase() !== "cookie" && key.toLowerCase() !== "x-postinfra-session") {
         forwarded.set(key, value);
       }
     }

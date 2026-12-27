@@ -54,8 +54,10 @@ internal sealed class TenantRequestMiddleware(RequestDelegate next, TenantRollou
         }
 
         http.Response.Headers.CacheControl = "private, no-store";
-        if (http.Request.Headers.Authorization.Count != 1 ||
-            !AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization.ToString(), out var auth) ||
+        var sessionHeader = http.Request.Headers.ContainsKey("X-PostInfra-Session")
+            ? http.Request.Headers["X-PostInfra-Session"] : http.Request.Headers.Authorization;
+        if (sessionHeader.Count != 1 ||
+            !AuthenticationHeaderValue.TryParse(sessionHeader.ToString(), out var auth) ||
             !string.Equals(auth.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(auth.Parameter))
         {

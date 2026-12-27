@@ -14,15 +14,21 @@ namespace Identity.API.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly ITokenService _tokenService;
+        private readonly IConfiguration _configuration;
+        private readonly IWebHostEnvironment _environment;
 
         public AuthController(
             UserManager<ApplicationUser> userManager,
             SignInManager<ApplicationUser> signInManager,
-            ITokenService tokenService)
+            ITokenService tokenService,
+            IConfiguration configuration,
+            IWebHostEnvironment environment)
         {
             _userManager = userManager;
             _signInManager = signInManager;
             _tokenService = tokenService;
+            _configuration = configuration;
+            _environment = environment;
         }
 
         [Authorize]
@@ -30,6 +36,17 @@ namespace Identity.API.Controllers
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<ActionResult<SessionResponse>> GetSession()
         {
+            // Keep legacy login behavior until the operator explicitly installs a private
+            // production signing key. Never use the sample key to establish tenant identity.
+            var privateKey = Environment.GetEnvironmentVariable("Jwt__Key");
+            if (!_environment.IsEnvironment("Testing") &&
+                (privateKey is not { Length: >= 64 }
+                    || !string.Equals(privateKey, _configuration["Jwt:Key"], StringComparison.Ordinal)
+                    || privateKey.StartsWith("SUPER_SECRET", StringComparison.OrdinalIgnoreCase)))
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
             // GetUserAsync resolves the authenticated name-identifier claim, never a
             // supplied email, a Facebook Page ID, or a browser-provided tenant ID.
             var user = await _userManager.GetUserAsync(User);

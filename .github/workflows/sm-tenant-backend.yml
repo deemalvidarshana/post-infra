@@ -1,0 +1,36 @@
+name: Post-Infra tenant backend release
+on:
+  push:
+    branches: [feature/tenant-ai-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify tenant data isolation
+        run: dotnet run --project tests/SmapiLikeHarness/SmapiLikeHarness.csproj -- --tenant-scope-only
+      - name: Publish backend binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/tenant-backend"
+          mkdir -p "$out"
+          dotnet publish backend/Services/Identity.API/Identity.API.csproj -c Release -r linux-x64 --self-contained false -p:UseAppHost=false -o "$out/identity"
+          dotnet publish backend/Services/Smapi.API/Smapi.API.csproj -c Release -r linux-x64 --self-contained false -p:UseAppHost=false -o "$out/smapi"
+          # Keep the live server's runtime configuration; do not bundle settings.
+          find "$out" -type f -name 'appsettings*.json' -delete
+          printf '%s\n' "$GITHUB_SHA" > "$out/commit"
+          tar -C "$out" -czf "$RUNNER_TEMP/postinfra-tenant-backend.tgz" identity smapi commit
+          sha256sum "$RUNNER_TEMP/postinfra-tenant-backend.tgz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: postinfra-tenant-backend
+          path: ${{ runner.temp }}/postinfra-tenant-backend.tgz
+          if-no-files-found: error
+          retention-days: 7

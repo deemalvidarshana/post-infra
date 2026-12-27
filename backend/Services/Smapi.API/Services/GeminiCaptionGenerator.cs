@@ -20,6 +20,9 @@ namespace Smapi.API.Services
         private const string GlobalOpenRouterSettingUserId = "__global__";
         private const string GlobalGroqSettingUserId = "__global_groq__";
         private const string GlobalAiProviderSettingUserId = "__global_ai_provider__";
+        private const string AiRouterSettingUserId = "__global_airouter__";
+        private const string AiRouterProvider = "airouter";
+        private readonly IConfiguration _configuration;
         private const string OpenRouterProvider = "openrouter";
         private const string GroqProvider = "groq";
         private const string OpenRouterChatCompletionsUrl = "https://openrouter.ai/api/v1/chat/completions";
@@ -38,11 +41,13 @@ namespace Smapi.API.Services
         public GeminiCaptionGenerator(
             HttpClient httpClient,
             SmapiDbContext context,
-            ILogger<GeminiCaptionGenerator> logger)
+            ILogger<GeminiCaptionGenerator> logger,
+            IConfiguration configuration)
         {
             _httpClient = httpClient;
             _context = context;
             _logger = logger;
+            _configuration = configuration;
         }
 
         public async Task<string?> GenerateCaptionAsync(
@@ -88,26 +93,32 @@ namespace Smapi.API.Services
             var openRouterSetting = await FindProviderSettingAsync(owner, OpenRouterProvider, cancellationToken);
             var groqSetting = await FindProviderSettingAsync(owner, GroqProvider, cancellationToken);
 
-            if (activeProvider is null)
-            {
-                activeProvider = groqSetting is not null
-                    ? GroqProvider
-                    : OpenRouterProvider;
-            }
+            var aiRouterSetting = await FindProviderSettingAsync(owner, AiRouterProvider, cancellationToken);
+            activeProvider ??= groqSetting is not null ? GroqProvider
+                : openRouterSetting is not null ? OpenRouterProvider : AiRouterProvider;
 
-            var selectedSetting = activeProvider == GroqProvider
-                ? groqSetting
-                : openRouterSetting;
+            var selectedSetting = activeProvider switch
+            {
+                GroqProvider => groqSetting,
+                AiRouterProvider => aiRouterSetting,
+                _ => openRouterSetting
+            };
 
             if (!IsConfiguredProviderSetting(activeProvider, selectedSetting))
             {
                 return null;
             }
 
+            var aiRouterEndpoint = _configuration["AiRouter:ChatCompletionsUrl"];
+            if (activeProvider == AiRouterProvider &&
+                (!Uri.TryCreate(aiRouterEndpoint, UriKind.Absolute, out var routerUri)
+                    || routerUri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(routerUri.UserInfo)))
+                return null;
+
             return new AiProviderConfig(
                 activeProvider,
-                activeProvider == GroqProvider ? "Groq" : "OpenRouter",
-                activeProvider == GroqProvider ? GroqChatCompletionsUrl : OpenRouterChatCompletionsUrl,
+                activeProvider switch { GroqProvider => "Groq", AiRouterProvider => "AI Router", _ => "OpenRouter" },
+                activeProvider switch { GroqProvider => GroqChatCompletionsUrl, AiRouterProvider => aiRouterEndpoint!, _ => OpenRouterChatCompletionsUrl },
                 selectedSetting!.Model,
                 selectedSetting.ApiKey);
         }
@@ -117,9 +128,12 @@ namespace Smapi.API.Services
             string provider,
             CancellationToken cancellationToken)
         {
-            var userId = TenantProviderKeys.For(owner, provider == GroqProvider
-                ? GlobalGroqSettingUserId
-                : GlobalOpenRouterSettingUserId);
+            var userId = TenantProviderKeys.For(owner, provider switch
+            {
+                GroqProvider => GlobalGroqSettingUserId,
+                AiRouterProvider => AiRouterSettingUserId,
+                _ => GlobalOpenRouterSettingUserId
+            });
 
             var setting = await _context.GeminiSettings
                 .AsNoTracking()
@@ -335,6 +349,7 @@ namespace Smapi.API.Services
             {
                 OpenRouterProvider => OpenRouterProvider,
                 GroqProvider => GroqProvider,
+                AiRouterProvider => AiRouterProvider,
                 _ => null
             };
         }

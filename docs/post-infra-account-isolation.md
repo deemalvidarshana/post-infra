@@ -44,3 +44,24 @@ events unless duplicate Page/comment IDs have been assessed. Keep all records.
   owner-only video reads, a clean new storage partition, and blocked global export.
 - Frontend production build, .NET service builds and EF migration snapshot check
   passed. These local checks are not proof that production has been released.
+
+
+## AI keys and existing schedules
+
+Keys are selected by the verified account at request time and by the
+owning account of each background job. The AI Router URL is a trusted
+server setting (`AiRouter__ChatCompletionsUrl`); do not expose it to client
+selection or add it to a repository if it is private. Keep legacy provider
+rows for the verified legacy account and never copy them into a new account.
+
+The reveal endpoint is disabled unless tenant verification is active. It
+requires the current account's password and refuses a mismatch even when
+the submitted password belongs to a different valid account. Normal API
+responses still return metadata only, and the key dialog closes on tab
+switch or after 20 seconds.
+
+Production must set an independently generated private Identity signing key via
+`Jwt__Key` before switching on verified tenant sessions. If replacing the
+old key, tell existing users they will need to sign in again. Keep the
+existing Identity issuer and audience. The frontend sends the login session
+separately from the Facebook bearer token already used by schedule forms.

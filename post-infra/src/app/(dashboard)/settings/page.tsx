@@ -2,6 +2,7 @@
 
 import './settings-editorial.css';
 import FacebookPageImport from './FacebookPageImport';
+import SavedAiKeyDialog from './SavedAiKeyDialog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface LocalStorageSettingsResponse {
@@ -33,6 +34,7 @@ interface AiProviderOptionResponse {
 }
 
 interface AiProviderSettingsResponse {
+  canRevealSavedKeys?: boolean;
   activeProvider: AiProviderId;
   provider: AiProviderId;
   label: string;
@@ -81,6 +83,8 @@ export default function SettingsPage() {
   const [aiProviderOptions, setAiProviderOptions] = useState<AiProviderOptionResponse[]>([]);
   const [aiModel, setAiModel] = useState(getDefaultAiModel('groq'));
   const [aiApiKey, setAiApiKey] = useState('');
+  const [canRevealSavedKeys, setCanRevealSavedKeys] = useState(false);
+  const [savedKeyDialog, setSavedKeyDialog] = useState<AiProviderId | null>(null);
   const [hasSavedAiApiKey, setHasSavedAiApiKey] = useState(false);
   const [aiApiKeyLength, setAiApiKeyLength] = useState(0);
   const [aiUpdatedAt, setAiUpdatedAt] = useState('');
@@ -146,6 +150,7 @@ export default function SettingsPage() {
         setAiUpdatedAt('');
       } else if (aiProviderResponse.ok) {
         const aiData = await aiProviderResponse.json() as AiProviderSettingsResponse;
+        setCanRevealSavedKeys(aiData.canRevealSavedKeys === true);
         const selectedProvider = normalizeAiProvider(aiData.provider || aiData.activeProvider);
         const providers = (aiData.providers || []).map((provider) => ({
           ...provider,
@@ -391,7 +396,8 @@ export default function SettingsPage() {
               <SettingsSecretInput key={aiProvider} id="ai-api-key" label={activeProviderLabel + ' API key'}
                 value={aiApiKey} onChange={setAiApiKey}
                 placeholder={getProviderApiKeyPlaceholder(aiProvider)} hasSavedKey={hasSavedAiApiKey}
-                required={!hasSavedAiApiKey} />
+                required={!hasSavedAiApiKey}
+                onRevealSaved={canRevealSavedKeys && hasSavedAiApiKey ? () => setSavedKeyDialog(aiProvider) : undefined} />
               <div className="sm-settings-action-row">
                 <button type="submit" disabled={isSavingAiProvider} className="sm-settings-button sm-settings-primary">
                   {isSavingAiProvider ? 'Saving…' : 'Save ' + activeProviderLabel}
@@ -399,6 +405,9 @@ export default function SettingsPage() {
               </div>
             </form>
           </section>
+
+          {savedKeyDialog && <SavedAiKeyDialog provider={savedKeyDialog}
+            label={getProviderLabel(savedKeyDialog)} onClose={() => setSavedKeyDialog(null)} />}
 
           <FacebookPageImport />
 
@@ -429,7 +438,7 @@ function savedKeyDetails(length?: number, updatedAt?: string) {
   return [length ? length + ' characters' : '', updatedAt ? 'Updated ' + new Date(updatedAt).toLocaleString() : ''].filter(Boolean).join(' · ') || undefined;
 }
 
-function SettingsSecretInput({ id, label, value, onChange, placeholder, required, hasSavedKey = false }: {
+function SettingsSecretInput({ id, label, value, onChange, placeholder, required, hasSavedKey = false, onRevealSaved }: {
   id: string;
   label: string;
   value: string;
@@ -437,6 +446,7 @@ function SettingsSecretInput({ id, label, value, onChange, placeholder, required
   placeholder: string;
   required?: boolean;
   hasSavedKey?: boolean;
+  onRevealSaved?: () => void;
 }) {
   const [show, setShow] = useState(false);
   const visible = show && value.length > 0;
@@ -460,9 +470,12 @@ function SettingsSecretInput({ id, label, value, onChange, placeholder, required
             if (!nextValue) setShow(false);
             onChange(nextValue);
           }} />
-        <button type="button" aria-controls={id} aria-label={visible ? 'Hide ' + label : 'Show ' + label}
-          disabled={!value} title={value ? (visible ? 'Hide entered key' : 'Show entered key') : 'Enter a new key to preview it'}
-          onClick={() => setShow((current) => !current)}>
+        <button type="button" aria-controls={id}
+          aria-label={!value && onRevealSaved ? 'View saved ' + label : visible ? 'Hide ' + label : 'Show ' + label}
+          aria-haspopup={!value && onRevealSaved ? 'dialog' : undefined}
+          disabled={!value && !onRevealSaved}
+          title={value ? (visible ? 'Hide entered key' : 'Show entered key') : onRevealSaved ? 'View saved key' : 'Enter a new key to preview it'}
+          onClick={() => value ? setShow((current) => !current) : onRevealSaved?.()}>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
             strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
