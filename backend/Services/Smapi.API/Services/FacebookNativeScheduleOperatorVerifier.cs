@@ -24,12 +24,12 @@ public sealed class FacebookNativeScheduleOperatorVerifier(
     private const int AttemptsPerMinute = 30;
 
     public async Task<FacebookOperatorVerification> VerifyAsync(
-        string email, string password, CancellationToken cancellationToken)
+        string email, string password, CancellationToken cancellationToken, string? authenticatedAccountId = null)
     {
         var allowed = (configuration["FacebookNativeScheduling:OperatorUserIds"] ?? "")
             .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .ToHashSet(StringComparer.Ordinal);
-        if (allowed.Count == 0) return FacebookOperatorVerification.Denied;
+        if (authenticatedAccountId is null && allowed.Count == 0) return FacebookOperatorVerification.Denied;
         if (!await InFlight.WaitAsync(0, cancellationToken)) return FacebookOperatorVerification.Unavailable;
 
         try
@@ -57,7 +57,7 @@ public sealed class FacebookNativeScheduleOperatorVerifier(
                 return FacebookOperatorVerification.Denied;
 
             var identity = ReadTrustedLoginIdentity(token.GetString());
-            return identity is not null && allowed.Contains(identity)
+            return identity is not null && (authenticatedAccountId is null ? allowed.Contains(identity) : string.Equals(identity, authenticatedAccountId, StringComparison.Ordinal))
                 ? FacebookOperatorVerification.Approved : FacebookOperatorVerification.Denied;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

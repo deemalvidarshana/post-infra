@@ -81,16 +81,12 @@ namespace Smapi.API.Services
                         continue;
                     }
 
-                    var exists = await _context.FacebookCommentEvents
-                        .AsNoTracking()
-                        .AnyAsync(item => item.PageId == pageId && item.CommentId == commentId, cancellationToken);
-
-                    if (exists)
-                    {
-                        continue;
-                    }
-
                     var pageQuery = _context.FacebookPages.AsNoTracking();
+                    var isTenantApp = TenantProviderKeys.IsTenant(metaApp?.UserId);
+                    if (isTenantApp)
+                        pageQuery = pageQuery.Where(item => item.FacebookMetaAppId == metaApp!.Id);
+                    else
+                        pageQuery = pageQuery.Where(item => !item.UserId.StartsWith("acct:"));
                     if (metaApp is not null)
                     {
                         pageQuery = pageQuery.Where(item => item.UserId == metaApp.UserId);
@@ -104,7 +100,11 @@ namespace Smapi.API.Services
 
                     var page = await pageQuery.FirstOrDefaultAsync(item => item.PageId == pageId, cancellationToken);
 
+                    if (isTenantApp && page is null) continue;
                     var userId = page?.UserId ?? metaApp?.UserId ?? UnknownUserId;
+                    if (await _context.FacebookCommentEvents.AsNoTracking().AnyAsync(
+                        item => item.UserId == userId && item.PageId == pageId && item.CommentId == commentId,
+                        cancellationToken)) continue;
                     var setting = page is null
                         ? null
                         : await _context.FacebookAutoReplySettings

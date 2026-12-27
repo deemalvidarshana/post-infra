@@ -138,11 +138,11 @@ namespace Smapi.API.Services
                             job.VideoSourceUrl,
                             tempDirectory,
                             cancellationToken);
-                        var recoveredStorageKey = storage.BuildStorageKey(
+                        var recoveredStorageKey = TenantStorage.KeyFor(job.UserId, storage.BuildStorageKey(
                             page.PageName,
                             job.PageId,
                             "publishing-queue",
-                            job.Id);
+                            job.Id));
                         var recoveredStorageResult = await storage.StoreAsync(
                             recoveredVideoPath,
                             recoveredStorageKey,
@@ -171,7 +171,7 @@ namespace Smapi.API.Services
                     job.UpdatedAt = DateTime.UtcNow;
                     await dbContext.SaveChangesAsync(cancellationToken);
 
-                    var storageKey = storage.BuildStorageKey(page.PageName, job.PageId, "publishing-queue", job.Id);
+                    var storageKey = TenantStorage.KeyFor(job.UserId, storage.BuildStorageKey(page.PageName, job.PageId, "publishing-queue", job.Id));
                     var storageResult = await storage.StoreAsync(
                         localVideoPath,
                         storageKey,

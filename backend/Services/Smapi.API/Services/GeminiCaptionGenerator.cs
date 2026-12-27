@@ -50,7 +50,7 @@ namespace Smapi.API.Services
             FacebookPostUrl post,
             CancellationToken cancellationToken)
         {
-            var setting = await FindActiveAiProviderSettingAsync(cancellationToken);
+            var setting = await FindActiveAiProviderSettingAsync(post.UserId,cancellationToken);
             if (setting is null)
             {
                 return null;
@@ -77,15 +77,16 @@ namespace Smapi.API.Services
             }
         }
 
-        private async Task<AiProviderConfig?> FindActiveAiProviderSettingAsync(CancellationToken cancellationToken)
+        private async Task<AiProviderConfig?> FindActiveAiProviderSettingAsync(string owner, CancellationToken cancellationToken)
         {
+            var activeKey = TenantProviderKeys.For(owner, GlobalAiProviderSettingUserId);
             var activeProviderSetting = await _context.GeminiSettings
                 .AsNoTracking()
-                .FirstOrDefaultAsync(item => item.UserId == GlobalAiProviderSettingUserId, cancellationToken);
+                .FirstOrDefaultAsync(item => item.UserId == activeKey, cancellationToken);
             var activeProvider = NormalizeProvider(activeProviderSetting?.Model);
 
-            var openRouterSetting = await FindProviderSettingAsync(OpenRouterProvider, cancellationToken);
-            var groqSetting = await FindProviderSettingAsync(GroqProvider, cancellationToken);
+            var openRouterSetting = await FindProviderSettingAsync(owner, OpenRouterProvider, cancellationToken);
+            var groqSetting = await FindProviderSettingAsync(owner, GroqProvider, cancellationToken);
 
             if (activeProvider is null)
             {
@@ -112,12 +113,13 @@ namespace Smapi.API.Services
         }
 
         private async Task<GeminiSetting?> FindProviderSettingAsync(
+            string owner,
             string provider,
             CancellationToken cancellationToken)
         {
-            var userId = provider == GroqProvider
+            var userId = TenantProviderKeys.For(owner, provider == GroqProvider
                 ? GlobalGroqSettingUserId
-                : GlobalOpenRouterSettingUserId;
+                : GlobalOpenRouterSettingUserId);
 
             var setting = await _context.GeminiSettings
                 .AsNoTracking()

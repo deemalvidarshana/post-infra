@@ -32,6 +32,7 @@ export default function SignUpPage() {
 
       if (response.ok && data.success) {
         // Store token in cookie (expires in 7 days)
+        try { window.localStorage.removeItem("smapi_user_id"); } catch { /* storage may be disabled */ }
         Cookies.set('auth_token', data.token, { expires: 7 });
         router.push('/'); // Redirect to dashboard
       } else {

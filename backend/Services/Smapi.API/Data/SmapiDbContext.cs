@@ -1,4 +1,5 @@
 using Smapi.API.Models;
+using Smapi.API.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Smapi.API.Data
@@ -22,6 +23,7 @@ namespace Smapi.API.Data
         public DbSet<RedNoteCaptionPrompt> RedNoteCaptionPrompts { get; set; }
 
         private string[]? _visibleOwnerIds;
+        private string[] ProviderOwnerIds { get; set; } = [];
         public bool HasAccountScope => _visibleOwnerIds is not null;
         private string[] VisibleOwnerIds => _visibleOwnerIds ?? [];
 
@@ -44,10 +46,44 @@ namespace Smapi.API.Data
                 return alias;
             });
 
-            _visibleOwnerIds = validatedAliases
-                .Append($"acct:{identityId:D}")
+            var aliases = validatedAliases.ToArray();
+            var tenant = $"acct:{identityId:D}";
+            ProviderOwnerIds = TenantProviderKeys.ForAccount(tenant, aliases);
+            _visibleOwnerIds = aliases
+                .Append(tenant)
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
+        }
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            ValidateAccountChanges();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            ValidateAccountChanges();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        private void ValidateAccountChanges()
+        {
+            if (!HasAccountScope) return;
+            foreach (var entry in ChangeTracker.Entries().Where(entry =>
+                entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            {
+                if (entry.Metadata.FindProperty("UserId") is null) continue;
+                var property = entry.Property("UserId");
+                var current = property.CurrentValue as string;
+                var original = property.OriginalValue as string;
+                var allowedOwners = entry.Entity is ApifySetting or GeminiSetting ? ProviderOwnerIds : VisibleOwnerIds;
+                if (!allowedOwners.Contains(current, StringComparer.Ordinal) ||
+                    entry.State != EntityState.Added &&
+                    (!allowedOwners.Contains(original, StringComparer.Ordinal) ||
+                    !string.Equals(original, current, StringComparison.Ordinal)))
+                    throw new InvalidOperationException("Account ownership cannot be assigned or changed by this operation.");
+            }
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -63,8 +99,8 @@ namespace Smapi.API.Data
             modelBuilder.Entity<FacebookAutoReplySetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
             modelBuilder.Entity<FacebookCommentEvent>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
             modelBuilder.Entity<S3StorageSetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
-            modelBuilder.Entity<ApifySetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
-            modelBuilder.Entity<GeminiSetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<ApifySetting>().HasQueryFilter(row => !HasAccountScope || ProviderOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<GeminiSetting>().HasQueryFilter(row => !HasAccountScope || ProviderOwnerIds.Contains(row.UserId));
             modelBuilder.Entity<RedNoteCaptionPrompt>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
             
             modelBuilder.Entity<FacebookPage>(entity =>
@@ -119,7 +155,7 @@ namespace Smapi.API.Data
             {
                 entity.HasIndex(e => e.Status);
                 entity.HasIndex(e => new { e.UserId, e.PageId, e.ReceivedAt });
-                entity.HasIndex(e => new { e.PageId, e.CommentId }).IsUnique();
+                entity.HasIndex(e => new { e.UserId, e.PageId, e.CommentId }).IsUnique();
             });
 
             modelBuilder.Entity<S3StorageSetting>(entity =>

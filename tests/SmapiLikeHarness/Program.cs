@@ -19,6 +19,7 @@ if (args.Contains("--scraper-history-only"))
 }
 
 TenantScopeHarness.Run();
+await AccountBoundaryHarness.RunAsync();
 if (args.Contains("--tenant-scope-only")) return;
 await NativeReelProtocol.RunAsync();
 await NativeOperatorAuth.RunAsync();

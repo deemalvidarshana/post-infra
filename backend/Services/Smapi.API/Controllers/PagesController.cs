@@ -900,6 +900,10 @@ namespace Smapi.API.Controllers
             }
             else
             {
+                // Navigation entities and primary keys never come from a connection request.
+                page.Id = 0;
+                page.FacebookMetaApp = null;
+                page.ConnectedAt = DateTime.UtcNow;
                 _context.FacebookPages.Add(page);
             }
 
@@ -922,13 +926,13 @@ namespace Smapi.API.Controllers
                 return BadRequest(new { success = false, message = "User ID, Page ID, Page Name and Access Token are required." });
             }
 
-            var existingPage = await _context.FacebookPages.FindAsync(id);
+            var existingPage = await _context.FacebookPages.FirstOrDefaultAsync(item => item.Id == id);
             if (existingPage == null)
             {
                 return NotFound(new { success = false, message = "Facebook page was not found." });
             }
 
-            page.UserId = page.UserId.Trim();
+            page.UserId = _context.HasAccountScope ? existingPage.UserId : page.UserId.Trim();
             page.PageId = page.PageId.Trim();
             page.PageName = page.PageName.Trim();
 
@@ -962,7 +966,7 @@ namespace Smapi.API.Controllers
         [HttpDelete("facebook/{id}")]
         public async Task<IActionResult> DeleteFacebookPage(int id)
         {
-            var page = await _context.FacebookPages.FindAsync(id);
+            var page = await _context.FacebookPages.FirstOrDefaultAsync(item => item.Id == id);
             if (page == null)
             {
                 return NotFound();

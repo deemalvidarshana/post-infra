@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,27 +24,27 @@ const HOP_BY_HOP_HEADERS = new Set([
   "upgrade",
 ]);
 
-export async function GET(request: Request, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   return proxySmapiRequest(request, context);
 }
 
-export async function POST(request: Request, context: RouteContext) {
+export async function POST(request: NextRequest, context: RouteContext) {
   return proxySmapiRequest(request, context);
 }
 
-export async function PUT(request: Request, context: RouteContext) {
+export async function PUT(request: NextRequest, context: RouteContext) {
   return proxySmapiRequest(request, context);
 }
 
-export async function PATCH(request: Request, context: RouteContext) {
+export async function PATCH(request: NextRequest, context: RouteContext) {
   return proxySmapiRequest(request, context);
 }
 
-export async function DELETE(request: Request, context: RouteContext) {
+export async function DELETE(request: NextRequest, context: RouteContext) {
   return proxySmapiRequest(request, context);
 }
 
-async function proxySmapiRequest(request: Request, context: RouteContext) {
+async function proxySmapiRequest(request: NextRequest, context: RouteContext) {
   const params = await Promise.resolve(context.params);
   const path = params.path?.map(encodeURIComponent).join("/") ?? "";
   const controllerName = params.path?.[0]?.toLowerCase();
@@ -53,6 +53,10 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
       { success: false, message: "Backup downloads must use the protected backup route." },
       { status: 403 }
     );
+  }
+
+  if (hasRequestBody(request.method) && request.headers.get("sec-fetch-site") === "cross-site") {
+    return NextResponse.json({ success: false, message: "Cross-site request refused." }, { status: 403 });
   }
 
   const incomingUrl = new URL(request.url);
@@ -80,7 +84,7 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
   try {
     const response = await fetch(targetUrl, {
       method: request.method,
-      headers: buildForwardHeaders(request.headers),
+      headers: buildForwardHeaders(request),
       body: hasRequestBody(request.method) ? await request.arrayBuffer() : undefined,
       cache: "no-store",
       signal: controller.signal,
@@ -129,14 +133,20 @@ async function proxySmapiRequest(request: Request, context: RouteContext) {
   }
 }
 
-function buildForwardHeaders(headers: Headers) {
+function buildForwardHeaders(request: NextRequest) {
+  const headers = request.headers;
   const forwarded = new Headers();
 
   headers.forEach((value, key) => {
     if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase())) {
-      forwarded.set(key, value);
+      if (key.toLowerCase() !== "cookie" && key.toLowerCase() !== "authorization") {
+        forwarded.set(key, value);
+      }
     }
   });
+
+  const token = request.cookies.get("auth_token")?.value;
+  if (token) forwarded.set("authorization", `Bearer ${token}`);
 
   return forwarded;
 }
@@ -146,7 +156,9 @@ function buildResponseHeaders(headers: Headers) {
 
   headers.forEach((value, key) => {
     if (!HOP_BY_HOP_HEADERS.has(key.toLowerCase())) {
-      forwarded.set(key, value);
+      if (key.toLowerCase() !== "cookie" && key.toLowerCase() !== "authorization") {
+        forwarded.set(key, value);
+      }
     }
   });
 

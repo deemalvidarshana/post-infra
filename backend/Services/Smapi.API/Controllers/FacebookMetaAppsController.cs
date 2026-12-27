@@ -119,6 +119,7 @@ namespace Smapi.API.Controllers
                 return NotFound(new { success = false, message = "Meta App was not found." });
             }
 
+            if (_context.HasAccountScope) request.UserId = metaApp.UserId;
             if (string.IsNullOrWhiteSpace(request.UserId)
                 || string.IsNullOrWhiteSpace(request.Name))
             {
