@@ -465,16 +465,6 @@ export default function RedNoteDownloaderPage() {
             <code>Page ID: {pageId}</code>
           </p>
         </div>
-        <div className="sm-tool-owner">
-          <input value={userId} onChange={(event) => setUserId(event.target.value)} placeholder="User ID" aria-label="User ID" />
-          <button type="button" onClick={() => {
-            void loadDownloads();
-            void loadCaptionPrompt();
-          }} disabled={isLoading} className="sm-tool-button">
-            <span className="material-symbols-outlined" aria-hidden="true">sync</span>
-            {isLoading ? "Loading" : "Load"}
-          </button>
-        </div>
       </header>
       <AcquisitionTabs pageId={pageId} ownerId={userId || routeUserId} current="rednote" />
 
@@ -587,37 +577,38 @@ export default function RedNoteDownloaderPage() {
         </div>
 
         <div className="sm-tool-result-list">
-          <div className="sm-acquisition-table-head gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
-            <span>Link</span>
-            <span>Caption</span>
-            <span>Status</span>
-            <span>Local File</span>
-            <span>Queued</span>
-            <span className="sr-only">Actions</span>
-          </div>
+          <div role="table" aria-label="RedNote download queue">
+          <div role="row" className="sm-tool-ledger-head">
+              <span role="columnheader">Link</span>
+              <span role="columnheader">Caption</span>
+              <span role="columnheader">Status</span>
+              <span role="columnheader">Local File</span>
+              <span role="columnheader">Queued</span>
+              <span role="columnheader">Actions</span>
+            </div>
 
           {downloads.length > 0 ? downloads.map((post) => (
-            <div key={post.id} className="sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-4 border-t border-white/5">
-              <div className="sm-tool-source min-w-0 flex items-center gap-3">
+            <div key={post.id} role="row" className="sm-tool-ledger-row">
+              <div role="cell" data-label="Link" className="sm-tool-source min-w-0 flex items-center gap-3">
                 <span className="material-symbols-outlined text-rose-300 text-sm">link</span>
                 <a href={post.permalinkUrl} target="_blank" rel="noreferrer" className="truncate text-sm text-neutral-200 hover:text-white">
                   {post.permalinkUrl}
                 </a>
               </div>
-              <div className="sm-tool-caption min-w-0 max-w-[360px] text-sm leading-6 text-neutral-300 whitespace-normal break-words">
+              <div role="cell" data-label="Caption" className="sm-tool-caption min-w-0 text-sm leading-6 text-neutral-300 whitespace-normal break-words">
                 {post.caption || "Pending AI caption"}
               </div>
-              <div className="flex min-w-0 items-center gap-2">
+              <div role="cell" data-label="Status" className="flex min-w-0 items-center gap-2">
                 <span className={`inline-flex w-fit rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${statusClass(post.s3UploadStatus)}`}>
                   {localStatusLabel(post.s3UploadStatus)}
                 </span>
               </div>
-              <div className="min-w-0 text-xs text-neutral-500">
+              <div role="cell" data-label="Local File" className="min-w-0 text-xs text-neutral-500">
                 <span className="line-clamp-1">{post.s3Key || "Pending"}</span>
                 {post.s3UploadError && <span className="mt-1 block line-clamp-1 text-red-300">{post.s3UploadError}</span>}
               </div>
-              <span className="text-xs text-neutral-500">{formatDateTime(post.scrapedAt)}</span>
-              <div className="flex flex-wrap justify-start gap-2 md:justify-end">
+              <span role="cell" data-label="Queued" className="sm-tool-ledger-date">{formatDateTime(post.scrapedAt)}</span>
+              <div role="cell" data-label="Actions" className="sm-tool-row-actions flex flex-wrap justify-start gap-2">
                 {hasPendingCaption(post) && isLocallyDownloaded(post.s3UploadStatus) && (
                   <button
                     type="button"
@@ -680,8 +671,12 @@ export default function RedNoteDownloaderPage() {
                 </button>
               </div>
             </div>
-          )) : (
-            <div className="px-4 py-10 text-center text-sm text-neutral-500">No RedNote downloads yet.</div>
+          )) : null}
+          </div>
+          {downloads.length === 0 && (
+            <p className="px-4 py-10 text-center text-sm text-neutral-500">
+              {isLoading ? "Loading RedNote downloads..." : "No RedNote downloads yet."}
+            </p>
           )}
         </div>
       </section>

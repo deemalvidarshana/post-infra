@@ -67,7 +67,7 @@ export default function FacebookApifyPage() {
   const [page, setPage] = useState<FacebookPageApi | null>(null);
   const [scrapedPosts, setScrapedPosts] = useState<ScrapedPost[]>([]);
   const [lastScrapeIds, setLastScrapeIds] = useState<number[] | null>(null);
-  const [showLogHistory, setShowLogHistory] = useState(false);
+  const [scrapeDay, setScrapeDay] = useState('');
   const [logPage, setLogPage] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isScraping, setIsScraping] = useState(false);
@@ -88,20 +88,31 @@ export default function FacebookApifyPage() {
   const appliedRouteUserId = useRef('');
   const appliedStoredUserId = useRef(false);
 
+  const scrapeDays = useMemo(() => {
+    const groups = new Map<string, ScrapedPost[]>();
+    for (const post of scrapedPosts) {
+      const day = scrapeDateKey(post.scrapedAt);
+      const group = groups.get(day);
+      if (group) group.push(post);
+      else groups.set(day, [post]);
+    }
+    return [...groups].sort(([a], [b]) => a === b ? 0 : a === 'unknown' ? 1 : b === 'unknown' ? -1 : a < b ? 1 : -1);
+  }, [scrapedPosts]);
+  const latestDay = scrapeDays[0]?.[0] ?? '';
+  const selectedDay = scrapeDays.some(([day]) => day === scrapeDay) ? scrapeDay : latestDay;
+  const isOlderScrapeDay = selectedDay !== latestDay;
   const visibleLogPosts = useMemo(() => {
-    if (showLogHistory) return [...scrapedPosts].sort((a, b) => logTimestamp(b) - logTimestamp(a) || b.id - a.id);
-    const latest = lastScrapeIds === null ? null : new Set(lastScrapeIds);
-    return scrapedPosts.filter((post) => !post.downloadBlock && (latest === null || latest.has(post.id)))
-      .sort((a, b) => logTimestamp(b) - logTimestamp(a) || b.id - a.id);
-  }, [scrapedPosts, lastScrapeIds, showLogHistory]);
+    const posts = scrapeDays.find(([day]) => day === selectedDay)?.[1] ?? [];
+    return [...posts].sort((a, b) => logTimestamp(b) - logTimestamp(a) || b.id - a.id);
+  }, [scrapeDays, selectedDay]);
   const logPageSize = 30;
   const pageCount = Math.max(1, Math.ceil(visibleLogPosts.length / logPageSize));
   const displayedLogPage = Math.min(logPage, pageCount - 1);
-  const historyCount = scrapedPosts.filter((post) => !!post.downloadBlock).length;
-  const uploadableLogPosts = useMemo(
-    () => showLogHistory ? [] : visibleLogPosts.filter(canQueueS3Upload),
-    [visibleLogPosts, showLogHistory]
-  );
+  const uploadableLogPosts = useMemo(() => {
+    if (isOlderScrapeDay) return [];
+    const latest = lastScrapeIds === null ? null : new Set(lastScrapeIds);
+    return visibleLogPosts.filter((post) => (latest === null || latest.has(post.id)) && canQueueS3Upload(post));
+  }, [isOlderScrapeDay, lastScrapeIds, visibleLogPosts]);
   const stoppableLogPosts = useMemo(
     () => visibleLogPosts.filter((post) => canStopLocalDownload(post.s3UploadStatus)),
     [visibleLogPosts]
@@ -277,7 +288,7 @@ export default function FacebookApifyPage() {
       setScrapeMessage(`Scraped ${data.scrapedCount} ${scrapeForm.platform === 'tiktok' ? 'TikTok posts' : 'reels'}. Saved ${data.savedCount}, updated ${data.updatedCount}, skipped ${data.skippedCount}.`);
       const latest = data.posts.filter((post) => post.pageId === pageId);
       setLastScrapeIds(latest.map((post) => post.id));
-      setShowLogHistory(false);
+      setScrapeDay('');
       setLogPage(0);
       setScrapedPosts((previousPosts) => {
         const merged = [...latest, ...previousPosts];
@@ -568,13 +579,6 @@ export default function FacebookApifyPage() {
             <code>Page ID: {pageId}</code>
           </p>
         </div>
-        <div className="sm-tool-owner">
-          <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="User ID" aria-label="User ID" />
-          <button type="button" onClick={() => fetchPageData()} disabled={isLoading} className="sm-tool-button">
-            <span className="material-symbols-outlined" aria-hidden="true">sync</span>
-            {isLoading ? 'Loading' : 'Load'}
-          </button>
-        </div>
       </header>
       <AcquisitionTabs pageId={pageId} ownerId={userId || routeUserId} current="apify" />
 
@@ -641,17 +645,21 @@ export default function FacebookApifyPage() {
           <div>
             <h2>Scraper Results ({visibleLogPosts.length})</h2>
             <p className="mt-1 text-sm text-neutral-400">
-              {showLogHistory ? 'Saved Facebook and TikTok URLs, including publishing history.'
-                : lastScrapeIds !== null ? 'Latest scrape results that have not been sent to Facebook.'
-                : 'Newest Facebook and TikTok URLs that have not been sent to Facebook.'}
+              Saved Facebook and TikTok videos grouped by the date they were last scraped.
             </p>
           </div>
           <div className="sm-acquisition-actions flex flex-wrap items-center gap-2">
             <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleLogPosts.length} shown / {uploadableLogPosts.length} ready / {stoppableLogPosts.length} running</span>
-            <button type="button" onClick={() => { setShowLogHistory(!showLogHistory); setLogPage(0); }}
-              aria-pressed={showLogHistory} className="sm-ui-button inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-bold">
-              {showLogHistory ? 'Show latest' : 'Show history' + (historyCount ? ' (' + historyCount + ')' : '')}
-            </button>
+            <label className="sm-tool-scrape-date">
+              <span>Scrape date</span>
+              <select value={isOlderScrapeDay ? selectedDay : ''} disabled={scrapeDays.length === 0}
+                onChange={(event) => { setScrapeDay(event.target.value); setLogPage(0); setOpenActionPostId(null); }}>
+                <option value="">{latestDay ? 'Latest: ' + scrapeDateLabel(latestDay) : 'No scrape dates'}</option>
+                {scrapeDays.filter(([day]) => day !== latestDay).map(([day, posts]) => (
+                  <option key={day} value={day}>{scrapeDateLabel(day)} ({posts.length})</option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               onClick={handleStopVisibleDownloads}
@@ -673,7 +681,7 @@ export default function FacebookApifyPage() {
             <button
               type="button"
               onClick={handleUploadVisibleVideosToS3}
-              title={showLogHistory ? 'Switch to latest results to download in bulk' : undefined}
+              title={isOlderScrapeDay ? 'Switch to latest results to download in bulk' : undefined}
               disabled={isUploadingToS3 || uploadableLogPosts.length === 0}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-50 shadow-lg shadow-blue-600/20"
             >
@@ -692,7 +700,7 @@ export default function FacebookApifyPage() {
             <button
               type="button"
               onClick={handleDeleteAllPosts}
-              disabled={scrapedPosts.length === 0}
+              disabled={isLoading || scrapedPosts.length === 0}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2 text-xs font-bold text-red-200 hover:bg-red-500/20 disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-sm">delete</span>
@@ -703,16 +711,17 @@ export default function FacebookApifyPage() {
 
         {visibleLogPosts.length > 0 ? (
           <div className="sm-tool-result-list">
-            <div className="sm-acquisition-table-head gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
-              <span>Post URL</span>
-              <span>Caption</span>
-              <span>Local Download</span>
-              <span>Date</span>
-              <span className="sr-only">Actions</span>
+            <div role="table" aria-label="Scraper results">
+            <div role="row" className="sm-tool-ledger-head">
+              <span role="columnheader">Post URL</span>
+              <span role="columnheader">Caption</span>
+              <span role="columnheader">Local Download</span>
+              <span role="columnheader">Posted</span>
+              <span role="columnheader">Actions</span>
             </div>
             {visibleLogPosts.slice(displayedLogPage * logPageSize, (displayedLogPage + 1) * logPageSize).map((post) => (
-              <div key={post.id} className="relative sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-3 border-t border-white/5">
-                <div className="sm-tool-source min-w-0 flex items-center gap-3">
+              <div key={post.id} role="row" className="sm-tool-ledger-row">
+                <div role="cell" data-label="Post URL" className="sm-tool-source min-w-0 flex items-center gap-3">
                   <span className={`material-symbols-outlined text-sm ${isTikTokPost(post) ? 'text-pink-300' : 'text-blue-400'}`}>
                     {isTikTokPost(post) ? 'music_note' : 'link'}
                   </span>
@@ -728,8 +737,7 @@ export default function FacebookApifyPage() {
                     {post.permalinkUrl}
                   </a>
                 </div>
-                <div className="sm-tool-caption min-w-0 text-xs text-neutral-400">
-                  <span className="md:hidden mr-2 text-[10px] uppercase tracking-widest text-neutral-600">Caption</span>
+                <div role="cell" data-label="Caption" className="sm-tool-caption min-w-0 text-xs text-neutral-400">
                   <span className="line-clamp-2">{post.caption || '-'}</span>
                   {isTikTokPost(post) && (
                     <div className="mt-2 flex flex-wrap gap-2 text-[10px] uppercase tracking-widest text-neutral-500">
@@ -747,8 +755,7 @@ export default function FacebookApifyPage() {
                     </div>
                   )}
                 </div>
-                <div className="min-w-0 text-xs text-neutral-400">
-                  <span className="md:hidden mr-2 text-[10px] uppercase tracking-widest text-neutral-600">Local Download</span>
+                <div role="cell" data-label="Local Download" className="min-w-0 text-xs text-neutral-400">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className={`inline-flex w-fit rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${s3StatusClass(post.downloadBlock || post.s3UploadStatus)}`}>
                       {post.downloadBlock === 'FacebookManaged' ? 'Sent to Facebook' : post.downloadBlock || localStatusLabel(post.s3UploadStatus)}
@@ -789,10 +796,10 @@ export default function FacebookApifyPage() {
                   {post.s3Key && <span className="mt-1 block truncate text-[10px] text-neutral-500">{post.s3Key}</span>}
                   {!post.downloadBlock && post.s3UploadError && <span className="mt-1 block line-clamp-1 text-[10px] text-red-300">{post.s3UploadError}</span>}
                 </div>
-                <span className="text-[10px] text-neutral-500">
+                <span role="cell" data-label="Posted" className="sm-tool-ledger-date">
                   {post.postCreatedAt ? new Date(post.postCreatedAt).toLocaleDateString() : 'No date'}
                 </span>
-                <div className="relative flex justify-start md:justify-end">
+                <div role="cell" data-label="Actions" className="sm-tool-row-actions relative flex justify-start">
                   <button
                     type="button"
                     onClick={() => setOpenActionPostId((currentPostId) => currentPostId === post.id ? null : post.id)}
@@ -864,6 +871,7 @@ export default function FacebookApifyPage() {
                 </div>
               </div>
             ))}
+            </div>
             {pageCount > 1 && (
               <div className="flex flex-wrap items-center justify-end gap-3 border-t px-4 py-3 text-xs">
                 <button type="button" className="sm-ui-button rounded-md px-2 py-1 disabled:opacity-40" disabled={displayedLogPage === 0}
@@ -876,13 +884,29 @@ export default function FacebookApifyPage() {
           </div>
         ) : (
           <div className="rounded-lg border border-white/5 bg-black/20 px-4 py-10 text-center text-sm text-neutral-500">
-            {showLogHistory || (lastScrapeIds === null && !scrapedPosts.length)
-              ? 'No scraped URLs yet.' : 'No new download rows in this view. Check history for videos already sent to Facebook.'}
+            {isLoading ? 'Loading scrape results...' : 'No scraped URLs yet.'}
           </div>
         )}
       </section>
     </div>
   );
+}
+
+function scrapeDateKey(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'unknown';
+  return [
+    String(date.getFullYear()).padStart(4, '0'),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function scrapeDateLabel(day: string) {
+  if (day === 'unknown') return 'Unknown date';
+  return new Date(day + 'T12:00:00').toLocaleDateString(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric',
+  });
 }
 
 function safeDecode(value: string) {
