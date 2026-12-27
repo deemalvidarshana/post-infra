@@ -1,6 +1,8 @@
 "use client";
 
 import './rednote-editorial.css';
+import '../acquisition-workbench.css';
+import { AcquisitionTabs } from '../acquisition-tabs';
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -451,40 +453,33 @@ export default function RedNoteDownloaderPage() {
   };
 
   return (
-    <div className="sm-editorial-rednote space-y-8 animate-in fade-in duration-700">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="sm-editorial-rednote sm-tools sm-tools-rednote">
+      <header className="sm-tool-header">
         <div>
-          <Link href="/accounts/facebook" className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-white transition-colors mb-4">
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
-            Facebook Pages
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">RedNote Downloader</h1>
-          <p className="mt-1 text-sm text-neutral-400">Page ID: {pageId}</p>
+          <nav className="sm-tool-crumb" aria-label="Breadcrumb">
+            <Link href="/accounts/facebook">Facebook Pages</Link><span aria-hidden="true">/</span><span>RedNote Bulk Download</span>
+          </nav>
+          <h1 className="sm-tool-title">RedNote Bulk Download</h1>
+          <p className="sm-tool-context">
+            <span>Add RedNote or Xiaohongshu links and queue local downloads.</span><span aria-hidden="true">·</span>
+            <code>Page ID: {pageId}</code>
+          </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            value={userId}
-            onChange={(event) => setUserId(event.target.value)}
-            className="w-full sm:w-56 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-rose-500 focus:outline-none"
-            placeholder="User ID"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              void loadDownloads();
-              void loadCaptionPrompt();
-            }}
-            disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-sm">sync</span>
+        <div className="sm-tool-owner">
+          <input value={userId} onChange={(event) => setUserId(event.target.value)} placeholder="User ID" aria-label="User ID" />
+          <button type="button" onClick={() => {
+            void loadDownloads();
+            void loadCaptionPrompt();
+          }} disabled={isLoading} className="sm-tool-button">
+            <span className="material-symbols-outlined" aria-hidden="true">sync</span>
             {isLoading ? "Loading" : "Load"}
           </button>
         </div>
       </header>
+      <AcquisitionTabs pageId={pageId} ownerId={userId || routeUserId} current="rednote" />
 
-      <section className="sm-acquisition-form glass-panel rounded-xl border border-white/5 p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <section className="sm-acquisition-form sm-tool-form">
+        <div className="sm-tool-card-heading">
           <div>
             <h2 className="text-xl font-bold text-white">Bulk Download</h2>
             <p className="mt-1 text-sm text-neutral-400">Add RedNote or Xiaohongshu links and queue local downloads.</p>
@@ -496,10 +491,10 @@ export default function RedNoteDownloaderPage() {
           </div>
         </div>
 
-        <form onSubmit={handleQueueLinks} className="mt-6 grid grid-cols-1 xl:grid-cols-[1.3fr_0.7fr] gap-6">
-          <div className="space-y-4">
-            <label className="space-y-2 block">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">RedNote Links</span>
+        <form onSubmit={handleQueueLinks} className="sm-tool-form">
+          <div className="sm-tool-fields sm-tool-red-fields">
+            <label className="sm-tool-field">
+              <span>URL list (one RedNote link per line)</span>
               <textarea
                 required
                 rows={6}
@@ -510,8 +505,8 @@ export default function RedNoteDownloaderPage() {
               />
             </label>
 
-            <label className="space-y-2 block">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Caption Prompt</span>
+            <label className="sm-tool-field">
+              <span>AI caption prompt</span>
               <textarea
                 required
                 rows={4}
@@ -523,12 +518,12 @@ export default function RedNoteDownloaderPage() {
             </label>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="sm-tool-red-actions">
             <button
               type="button"
               onClick={handleSaveCaptionPrompt}
               disabled={isSavingPrompt || !captionPrompt.trim()}
-              className="w-full py-3 rounded-lg border border-white/10 bg-white/5 text-sm font-bold text-neutral-200 hover:bg-white/10 disabled:opacity-50 flex items-center justify-center gap-2"
+              className="sm-tool-button"
             >
               {isSavingPrompt ? (
                 <>
@@ -545,7 +540,7 @@ export default function RedNoteDownloaderPage() {
             <button
               type="submit"
               disabled={isQueueing}
-              className="w-full py-4 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50 shadow-lg shadow-rose-600/20"
+              className="sm-tool-button sm-tool-primary"
             >
               {isQueueing ? (
                 <>
@@ -563,7 +558,7 @@ export default function RedNoteDownloaderPage() {
               type="button"
               onClick={() => handleStopDownloads(runningDownloads)}
               disabled={runningDownloads.length === 0 || busyPostIds.length > 0}
-              className="w-full py-3 rounded-lg border border-red-500/20 bg-red-500/10 text-sm font-bold text-red-200 hover:bg-red-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
+              className="sm-tool-button sm-tool-danger"
             >
               <span className="material-symbols-outlined text-sm">stop_circle</span>
               Stop Running
@@ -583,15 +578,15 @@ export default function RedNoteDownloaderPage() {
       </section>
 
       <section className="sm-acquisition-queue glass-panel rounded-xl border border-white/5 p-6">
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="sm-tool-result-heading">
           <div>
-            <h2 className="text-xl font-bold text-white">Download Queue</h2>
+            <h2>Download Queue ({downloads.length})</h2>
             <p className="mt-1 text-sm text-neutral-400">Queued, downloading, downloaded, failed, and local file paths.</p>
           </div>
           <span className="text-[10px] uppercase tracking-widest text-neutral-500">{downloads.length} videos</span>
         </div>
 
-        <div className="rounded-lg border border-white/5 overflow-hidden">
+        <div className="sm-tool-result-list">
           <div className="sm-acquisition-table-head gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
             <span>Link</span>
             <span>Caption</span>
@@ -603,13 +598,13 @@ export default function RedNoteDownloaderPage() {
 
           {downloads.length > 0 ? downloads.map((post) => (
             <div key={post.id} className="sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-4 border-t border-white/5">
-              <div className="min-w-0 flex items-center gap-3">
+              <div className="sm-tool-source min-w-0 flex items-center gap-3">
                 <span className="material-symbols-outlined text-rose-300 text-sm">link</span>
                 <a href={post.permalinkUrl} target="_blank" rel="noreferrer" className="truncate text-sm text-neutral-200 hover:text-white">
                   {post.permalinkUrl}
                 </a>
               </div>
-              <div className="min-w-0 max-w-[360px] text-sm leading-6 text-neutral-300 whitespace-normal break-words">
+              <div className="sm-tool-caption min-w-0 max-w-[360px] text-sm leading-6 text-neutral-300 whitespace-normal break-words">
                 {post.caption || "Pending AI caption"}
               </div>
               <div className="flex min-w-0 items-center gap-2">

@@ -1,6 +1,8 @@
 "use client";
 
 import './apify-editorial.css';
+import '../acquisition-workbench.css';
+import { AcquisitionTabs } from '../acquisition-tabs';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -553,130 +555,91 @@ export default function FacebookApifyPage() {
   };
 
   return (
-    <div className="sm-editorial-reels space-y-8 animate-in fade-in duration-700">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div className="sm-editorial-reels sm-tools sm-tools-apify">
+      <header className="sm-tool-header">
         <div>
-          <Link href="/accounts/facebook" className="inline-flex items-center gap-2 text-sm text-neutral-500 hover:text-white transition-colors mb-4">
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
-            Facebook Pages
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{page?.pageName || 'Facebook Page'} Reels</h1>
-          <p className="mt-1 text-sm text-neutral-400">Page ID: {pageId}</p>
+          <nav className="sm-tool-crumb" aria-label="Breadcrumb">
+            <Link href="/accounts/facebook">Facebook Pages</Link><span aria-hidden="true">/</span><span>Reels Scraper</span>
+          </nav>
+          <h1 className="sm-tool-title">Reels Scraper</h1>
+          <p className="sm-tool-context">
+            <strong>{page?.pageName || 'Facebook Page'}</strong><span aria-hidden="true">·</span>
+            <span>Scrape and download Facebook or TikTok reels into page storage.</span>
+            <code>Page ID: {pageId}</code>
+          </p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            value={userId}
-            onChange={(e) => setUserId(e.target.value)}
-            className="w-full sm:w-56 bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none"
-            placeholder="User ID"
-          />
-          <button
-            type="button"
-            onClick={() => fetchPageData()}
-            disabled={isLoading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 disabled:opacity-50"
-          >
-            <span className="material-symbols-outlined text-sm">sync</span>
+        <div className="sm-tool-owner">
+          <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="User ID" aria-label="User ID" />
+          <button type="button" onClick={() => fetchPageData()} disabled={isLoading} className="sm-tool-button">
+            <span className="material-symbols-outlined" aria-hidden="true">sync</span>
             {isLoading ? 'Loading' : 'Load'}
           </button>
         </div>
-      </div>
+      </header>
+      <AcquisitionTabs pageId={pageId} ownerId={userId || routeUserId} current="apify" />
 
-      <section className="sm-acquisition-form glass-panel p-6 rounded-xl border border-white/5">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-xl font-bold text-white">{selectedPlatformLabel} Scraper</h2>
-            <p className="text-neutral-500 text-sm">Scrape public Facebook reels or TikTok profile posts and save them into the same log table.</p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <label className="sr-only" htmlFor="scrape-platform">Scrape platform</label>
-            <select
-              id="scrape-platform"
-              value={scrapeForm.platform}
-              onChange={(e) => setScrapeForm({ ...scrapeForm, platform: e.target.value as ScrapePlatform })}
-              className="h-11 rounded-lg border border-white/10 bg-black/50 px-3 text-sm font-semibold text-white focus:border-blue-500 focus:outline-none"
-            >
-              <option value="facebook">Facebook</option>
-              <option value="tiktok">TikTok</option>
-            </select>
-            <a
-              href={firstScrapeUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/5 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 transition-colors"
-            >
-              <span className="material-symbols-outlined text-sm">open_in_new</span>
-              Open Page
-            </a>
-          </div>
-        </div>
-
-        <form onSubmit={handleScrapePosts} className="mt-6 grid grid-cols-1 xl:grid-cols-[1.4fr_0.8fr] gap-6">
-          <div className="space-y-2">
-            <label className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">{selectedPlatformLabel} URLs</label>
-            <textarea
-              required
-              rows={7}
-              placeholder={scrapeForm.platform === 'tiktok' ? 'https://www.tiktok.com/@yamaha.sri.lanka' : 'https://www.facebook.com/page-or-reel'}
-              className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all resize-none"
-              value={scrapeForm.urls}
-              onChange={(e) => setScrapeForm({ ...scrapeForm, urls: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4">
-            <div className="space-y-2">
-              <label className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Newer Than</label>
-            <input
-              type="date"
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all"
-                value={scrapeForm.newerThan}
-                onChange={(e) => setScrapeForm({ ...scrapeForm, newerThan: e.target.value })}
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-[10px] uppercase tracking-widest font-bold text-neutral-400 block">Results Limit</label>
-              <input
+      <section className="sm-acquisition-form">
+        <form onSubmit={handleScrapePosts} className="sm-tool-form">
+          <div className="sm-tool-fields">
+            <label className="sm-tool-field">
+              <span>{selectedPlatformLabel} URLs</span>
+              <textarea
                 required
-                min="1"
-                max="1000"
-                type="number"
-                className="w-full bg-black/50 border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none transition-all"
-                value={scrapeForm.resultsLimit}
-                onChange={(e) => setScrapeForm({ ...scrapeForm, resultsLimit: e.target.value })}
+                rows={7}
+                placeholder={scrapeForm.platform === 'tiktok' ? 'https://www.tiktok.com/@yamaha.sri.lanka' : 'https://www.facebook.com/page-or-reel'}
+                value={scrapeForm.urls}
+                onChange={(e) => setScrapeForm({ ...scrapeForm, urls: e.target.value })}
               />
-            </div>
-            <button
-              type="submit"
-              disabled={isScraping}
-              className="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-all flex items-center justify-center gap-3 disabled:opacity-50 shadow-lg shadow-blue-600/20"
-            >
+            </label>
+            <label className="sm-tool-field">
+              <span>Newer Than</span>
+              <input type="date" value={scrapeForm.newerThan}
+                onChange={(e) => setScrapeForm({ ...scrapeForm, newerThan: e.target.value })} />
+            </label>
+            <label className="sm-tool-field">
+              <span>Results Limit</span>
+              <input required min="1" max="1000" type="number" value={scrapeForm.resultsLimit}
+                onChange={(e) => setScrapeForm({ ...scrapeForm, resultsLimit: e.target.value })} />
+            </label>
+            <button type="submit" disabled={isScraping} className="sm-tool-button sm-tool-primary">
               {isScraping ? (
                 <>
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                  <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
                   Scraping...
                 </>
               ) : (
                 <>
-                  <span className="material-symbols-outlined text-sm">travel_explore</span>
+                  <span className="material-symbols-outlined" aria-hidden="true">travel_explore</span>
                   {scrapeForm.platform === 'tiktok' ? 'Scrape TikTok' : 'Scrape Reels'}
                 </>
               )}
             </button>
           </div>
-        </form>
-
-        {scrapeMessage && (
-          <div className="mt-4 rounded-lg border border-white/5 bg-black/30 px-4 py-3 text-sm text-neutral-300">
-            {scrapeMessage}
+          <div className="sm-tool-foot">
+            <p>Supports Facebook Reels and TikTok video URLs.</p>
+            <div className="sm-tool-foot-actions">
+              <label className="sr-only" htmlFor="scrape-platform">Scrape platform</label>
+              <select id="scrape-platform" value={scrapeForm.platform}
+                onChange={(e) => setScrapeForm({ ...scrapeForm, platform: e.target.value as ScrapePlatform })}>
+                <option value="facebook">Facebook</option>
+                <option value="tiktok">TikTok</option>
+              </select>
+              <a href={firstScrapeUrl} target="_blank" rel="noreferrer" className="sm-tool-button">
+                <span className="material-symbols-outlined" aria-hidden="true">open_in_new</span> Open Page
+              </a>
+              <a href="#logs" className="sm-tool-button">
+                <span className="material-symbols-outlined" aria-hidden="true">list_alt</span> View Logs
+              </a>
+            </div>
           </div>
-        )}
+          {scrapeMessage && <p className="sm-tool-notice" role="status">{scrapeMessage}</p>}
+        </form>
       </section>
 
       <section id="logs" className="sm-acquisition-queue glass-panel p-6 rounded-xl border border-white/5 scroll-mt-24">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-4">
+        <div className="sm-tool-result-heading">
           <div>
-            <h2 className="text-xl font-bold text-white">View Logs</h2>
+            <h2>Scraper Results ({visibleLogPosts.length})</h2>
             <p className="mt-1 text-sm text-neutral-400">
               {showLogHistory ? 'Saved Facebook and TikTok URLs, including publishing history.'
                 : lastScrapeIds !== null ? 'Latest scrape results that have not been sent to Facebook.'
@@ -739,7 +702,7 @@ export default function FacebookApifyPage() {
         </div>
 
         {visibleLogPosts.length > 0 ? (
-          <div className="rounded-lg border border-white/5">
+          <div className="sm-tool-result-list">
             <div className="sm-acquisition-table-head gap-4 bg-black/40 px-4 py-3 text-[10px] uppercase tracking-widest font-bold text-neutral-500">
               <span>Post URL</span>
               <span>Caption</span>
@@ -749,7 +712,7 @@ export default function FacebookApifyPage() {
             </div>
             {visibleLogPosts.slice(displayedLogPage * logPageSize, (displayedLogPage + 1) * logPageSize).map((post) => (
               <div key={post.id} className="relative sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-3 border-t border-white/5">
-                <div className="min-w-0 flex items-center gap-3">
+                <div className="sm-tool-source min-w-0 flex items-center gap-3">
                   <span className={`material-symbols-outlined text-sm ${isTikTokPost(post) ? 'text-pink-300' : 'text-blue-400'}`}>
                     {isTikTokPost(post) ? 'music_note' : 'link'}
                   </span>
@@ -765,7 +728,7 @@ export default function FacebookApifyPage() {
                     {post.permalinkUrl}
                   </a>
                 </div>
-                <div className="min-w-0 text-xs text-neutral-400">
+                <div className="sm-tool-caption min-w-0 text-xs text-neutral-400">
                   <span className="md:hidden mr-2 text-[10px] uppercase tracking-widest text-neutral-600">Caption</span>
                   <span className="line-clamp-2">{post.caption || '-'}</span>
                   {isTikTokPost(post) && (
