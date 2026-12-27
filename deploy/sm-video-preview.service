@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare browser-compatible previews for new Post-Infra videos
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+StateDirectory=sm-video-preview
+ExecStart=/usr/bin/python3 /usr/local/lib/post-infra/sm_video_previews.py
+TimeoutStartSec=25min
+UMask=0022

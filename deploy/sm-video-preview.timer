@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for new Post-Infra videos that need compatible previews
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=45s
+AccuracySec=5s
+Unit=sm-video-preview.service
+
+[Install]
+WantedBy=timers.target
