@@ -5,6 +5,7 @@ import '../queue/queue-editorial.css';
 import '../acquisition-workbench.css';
 import { AcquisitionLedgerIcon } from '../acquisition-ledger-icon';
 import { LocalVideoCopyCheck } from '../local-video-copy-check';
+import { useLocalVideoPreview } from '../local-video-preview';
 import { AcquisitionTabs } from '../acquisition-tabs';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -67,6 +68,7 @@ export default function FacebookApifyPage() {
   const pageId = useMemo(() => safeDecode(params.pageId), [params.pageId]);
   const routeUserId = searchParams.get('userId') || '';
   const [userId, setUserId] = useState('');
+  const videoPreview = useLocalVideoPreview(JSON.stringify([pageId, userId]));
   const [page, setPage] = useState<FacebookPageApi | null>(null);
   const [scrapedPosts, setScrapedPosts] = useState<ScrapedPost[]>([]);
   const [lastScrapeIds, setLastScrapeIds] = useState<number[] | null>(null);
@@ -78,7 +80,6 @@ export default function FacebookApifyPage() {
   const [isStoppingDownloads, setIsStoppingDownloads] = useState(false);
   const [uploadingPostIds, setUploadingPostIds] = useState<number[]>([]);
   const [stoppingPostIds, setStoppingPostIds] = useState<number[]>([]);
-  const [viewingPostId, setViewingPostId] = useState<number | null>(null);
   const [scrapeMessage, setScrapeMessage] = useState('');
   const [scrapeForm, setScrapeForm] = useState({
     platform: 'facebook' as ScrapePlatform,
@@ -514,59 +515,9 @@ export default function FacebookApifyPage() {
     }
   };
 
-  const handleViewUploadedVideo = async (post: ScrapedPost) => {
-    setScrapeMessage('');
-
-    if (!userId.trim()) {
-      setScrapeMessage('Please enter a User ID.');
-      return;
-    }
-
-    if (!isLocallyDownloaded(post.s3UploadStatus) || !post.s3Key) {
-      setScrapeMessage('This reel has not been downloaded locally yet.');
-      return;
-    }
-
-    const viewer = window.open('about:blank', '_blank');
-    if (!viewer) {
-      setScrapeMessage('Allow pop-ups for this site to open the local video.');
-      return;
-    }
-
-    viewer.opener = null;
-    viewer.document.write('<p style="font-family: sans-serif; padding: 24px;">Loading local video...</p>');
-    setViewingPostId(post.id);
-
-    try {
-      const response = await fetch(
-        `/api/smapi/FacebookS3Uploads/facebook/reels/${post.id}/url?userId=${encodeURIComponent(userId.trim())}&pageId=${encodeURIComponent(pageId)}&expiresMinutes=60`
-      );
-      const responseText = await response.text();
-      let data: { success?: boolean; url?: string; message?: string } | null = null;
-
-      try {
-        data = JSON.parse(responseText);
-      } catch {
-        data = null;
-      }
-
-      if (!response.ok || !data?.success || !data.url) {
-        viewer.close();
-        setScrapeMessage(data?.message || `Could not open local video. Backend status ${response.status}.`);
-        return;
-      }
-
-      viewer.location.href = data.url;
-    } catch {
-      viewer.close();
-      setScrapeMessage('Could not connect to the backend server.');
-    } finally {
-      setViewingPostId(null);
-    }
-  };
-
   return (
     <div className="sm-editorial-reels sm-tools sm-tools-apify">
+      {videoPreview.panel}
       <header className="sm-tool-header">
         <div>
           <nav className="sm-tool-crumb" aria-label="Breadcrumb">
@@ -762,14 +713,10 @@ export default function FacebookApifyPage() {
                       )}
                     </button>
                   )}
-                  <button className="sm-q-button sm-ql-icon-button" type="button" onClick={() => handleViewUploadedVideo(post)}
-                    disabled={!isLocallyDownloaded(post.s3UploadStatus) || viewingPostId === post.id}
-                    aria-label="View local video" title="View local video">
-                    {viewingPostId === post.id ? (
-                      <span className="h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                    ) : (
-                      <AcquisitionLedgerIcon kind="play" />
-                    )}
+                  <button className="sm-q-button sm-ql-icon-button" type="button" onClick={() => videoPreview.open("Reel #" + post.id, [post.s3Key], { userId: userId.trim(), pageId, postId: post.id })}
+                    disabled={!userId.trim() || !isLocallyDownloaded(post.s3UploadStatus) || !post.s3Key}
+                    aria-haspopup="dialog" aria-label="View local video" title="View local video">
+                    <AcquisitionLedgerIcon kind="play" />
                   </button>
                   <button className="sm-q-button sm-ql-icon-button sm-ql-danger" type="button" onClick={() => {
                     if (window.confirm('Delete this scraped video entry?')) void handleDeletePost(post);

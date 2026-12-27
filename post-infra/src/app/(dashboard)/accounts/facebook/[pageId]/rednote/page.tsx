@@ -4,6 +4,7 @@ import './rednote-editorial.css';
 import '../queue/queue-editorial.css';
 import '../acquisition-workbench.css';
 import { AcquisitionLedgerIcon } from '../acquisition-ledger-icon';
+import { useLocalVideoPreview } from '../local-video-preview';
 import { AcquisitionTabs } from '../acquisition-tabs';
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -51,6 +52,7 @@ export default function RedNoteDownloaderPage() {
   const pageId = useMemo(() => safeDecode(params.pageId), [params.pageId]);
   const routeUserId = searchParams.get("userId") || "";
   const [userId, setUserId] = useState("");
+  const videoPreview = useLocalVideoPreview(JSON.stringify([pageId, userId]));
   const [links, setLinks] = useState("");
   const [captionPrompt, setCaptionPrompt] = useState("");
   const [promptUpdatedAt, setPromptUpdatedAt] = useState("");
@@ -338,47 +340,6 @@ export default function RedNoteDownloaderPage() {
     }
   };
 
-  const handleViewVideo = async (post: RedNoteDownload) => {
-    if (!userId.trim()) {
-      setMessage("Please enter a User ID.");
-      return;
-    }
-
-    if (!isLocallyDownloaded(post.s3UploadStatus) || !post.s3Key) {
-      setMessage("This RedNote video has not been downloaded locally yet.");
-      return;
-    }
-
-    const viewer = window.open("about:blank", "_blank");
-    if (!viewer) {
-      setMessage("Allow pop-ups for this site to open the local video.");
-      return;
-    }
-
-    viewer.opener = null;
-    viewer.document.write('<p style="font-family: sans-serif; padding: 24px;">Loading local video...</p>');
-    setBusyPostIds((currentIds) => Array.from(new Set([...currentIds, post.id])));
-
-    try {
-      const response = await fetch(
-        `/api/smapi/FacebookS3Uploads/facebook/reels/${post.id}/url?userId=${encodeURIComponent(userId.trim())}&pageId=${encodeURIComponent(pageId)}&expiresMinutes=60`
-      );
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.success || !data.url) {
-        viewer.close();
-        setMessage(data?.message || `Could not open local video. Backend status ${response.status}.`);
-        return;
-      }
-
-      viewer.location.href = data.url;
-    } catch {
-      viewer.close();
-      setMessage("Could not connect to the backend server.");
-    } finally {
-      setBusyPostIds((currentIds) => currentIds.filter((postId) => postId !== post.id));
-    }
-  };
-
   const handleRetryCaption = async (post: RedNoteDownload) => {
     setMessage("");
 
@@ -456,6 +417,7 @@ export default function RedNoteDownloaderPage() {
 
   return (
     <div className="sm-editorial-rednote sm-tools sm-tools-rednote">
+      {videoPreview.panel}
       <header className="sm-tool-header">
         <div>
           <nav className="sm-tool-crumb" aria-label="Breadcrumb">
@@ -628,8 +590,9 @@ export default function RedNoteDownloaderPage() {
                 )}
                 <button className="sm-q-button sm-ql-icon-button"
                   type="button"
-                  onClick={() => handleViewVideo(post)}
-                  disabled={!isLocallyDownloaded(post.s3UploadStatus) || busyPostIdSet.has(post.id)}
+                  onClick={() => videoPreview.open("Video #" + post.id, [post.s3Key], { userId: userId.trim(), pageId, postId: post.id })}
+                  disabled={!userId.trim() || !isLocallyDownloaded(post.s3UploadStatus) || !post.s3Key || busyPostIdSet.has(post.id)}
+                  aria-haspopup="dialog"
                   title="View local video"
                   aria-label="View local video"
                 >

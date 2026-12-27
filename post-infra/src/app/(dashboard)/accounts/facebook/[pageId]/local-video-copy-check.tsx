@@ -77,7 +77,7 @@ function CopyCheck({ paths }: { paths: string[] }) {
   );
 }
 
-function localVideoPath(key: string | null | undefined) {
+export function localVideoPath(key: string | null | undefined) {
   if (!key?.trim()) return null;
   const segments = key.trim().split(String.fromCharCode(92)).join("/").split("/");
   if (segments.some((segment) =>

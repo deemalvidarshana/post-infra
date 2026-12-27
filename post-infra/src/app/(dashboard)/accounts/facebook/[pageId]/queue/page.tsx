@@ -1,7 +1,8 @@
 "use client";
 
 import './queue-editorial.css';
-import { LocalVideoCopyCheck } from '../local-video-copy-check';
+import { LocalVideoCopyCheck, localVideoPath } from '../local-video-copy-check';
+import { useLocalVideoPreview } from '../local-video-preview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -94,6 +95,7 @@ export default function QueuePage() {
   const routePageId = useMemo(() => safeDecode(params.pageId), [params.pageId]);
   const routeUserId = searchParams.get("userId") || "";
   const [userId, setUserId] = useState("");
+  const videoPreview = useLocalVideoPreview(JSON.stringify([routePageId, userId]));
   const [pages, setPages] = useState<FacebookPageApi[]>([]);
   const [posts, setPosts] = useState<ScrapedPost[]>([]);
   const localPostKeys = useMemo(() => new Map(posts.map((post) => [post.id, post.s3Key])), [posts]);
@@ -941,6 +943,7 @@ export default function QueuePage() {
 
   return (
     <div className="sm-editorial-queue space-y-8 animate-in fade-in duration-700">
+      {videoPreview.panel}
       <div className="sm-q-setup">
         <header className="sm-q-heading sm-stitch-heading">
           <nav aria-label="Breadcrumb" className="sm-q-breadcrumb">
@@ -1102,7 +1105,9 @@ export default function QueuePage() {
             <span role="columnheader">Video</span><span role="columnheader">Status</span><span role="columnheader">Scheduled / Completed</span>
             <span role="columnheader">Story</span><span role="columnheader">Caption</span><span role="columnheader">Actions</span>
           </div>
-          {ledgerJobs.map((job) => (
+          {ledgerJobs.map((job) => {
+            const storageKeys = [job.s3Key, job.facebookPostUrlId ? localPostKeys.get(job.facebookPostUrlId) : undefined];
+            return (
             <div key={job.id} role="row" className="sm-ql-row sm-ql-data">
               <div role="cell" data-label="Video" className="sm-ql-video">
                 <span className="sm-ql-video-icon"><QueueLedgerIcon kind="video" /></span>
@@ -1143,10 +1148,14 @@ export default function QueuePage() {
                 {job.errorMessage && <small title={job.errorMessage}>{job.errorMessage}</small>}
               </div>
               <div role="cell" data-label="Actions" className="sm-ql-actions">
-                {job.status === "Published" && <LocalVideoCopyCheck storageKeys={[
-                  job.s3Key,
-                  job.facebookPostUrlId ? localPostKeys.get(job.facebookPostUrlId) : undefined,
-                ]} />}
+                {job.status === "Published" && <LocalVideoCopyCheck storageKeys={storageKeys} />}
+                {storageKeys.some(localVideoPath) && (
+                  <button type="button" className="sm-q-button sm-ql-icon-button"
+                    aria-haspopup="dialog" aria-label={"View local video for job #" + job.id} title="View local video"
+                    onClick={() => videoPreview.open("Video #" + job.id, storageKeys)}>
+                    <QueueLedgerIcon kind="play" />
+                  </button>
+                )}
                 {canSendToFacebook(job) && (
                   <button type="button" className="sm-q-button sm-ql-icon-button sm-ql-send-icon"
                     disabled={facebookSendDisabled}
@@ -1206,7 +1215,8 @@ export default function QueuePage() {
                 {job.videoSourceUrl ? <a href={job.videoSourceUrl} target="_blank" rel="noopener noreferrer" aria-label={"Open " + sourcePlatform + " source video for job #" + job.id} title="Open source video" className="sm-q-button sm-ql-icon-button sm-ql-source-icon"><QueueLedgerIcon kind="link" /></a> : <span>—</span>}
               </div>
             </div>
-          ))}
+            );
+          })}
           {ledgerJobs.length === 0 && <div role="row"><div role="cell" className="sm-ql-empty">{visibleJobs.length === 0 ? "No jobs yet." : "No jobs match this filter."}</div></div>}
         </div>
       </section>
