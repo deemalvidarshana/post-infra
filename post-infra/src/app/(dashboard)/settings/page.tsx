@@ -459,11 +459,11 @@ function SettingsSecretInput({ id, label, value, onChange, placeholder, required
           if (!event.currentTarget.contains(event.relatedTarget)) setShow(false);
         }}
         onKeyDown={(event) => { if (event.key === 'Escape') setShow(false); }}>
-        <textarea id={id} aria-label={label} rows={1} wrap="off"
+        <input id={id} aria-label={label} type={visible ? "text" : "password"}
           required={required} value={value} placeholder={hasSavedKey ? '\u2022'.repeat(16) : placeholder}
           aria-describedby={hasSavedKey ? id + '-saved' : undefined}
           autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
-          data-revealed={visible} data-1p-ignore data-lpignore="true"
+          data-1p-ignore data-lpignore="true"
           onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
           onChange={(event) => {
             const nextValue = event.target.value.replace(/[\r\n]/g, '');
