@@ -18,6 +18,8 @@ if (args.Contains("--scraper-history-only"))
     return;
 }
 
+TenantScopeHarness.Run();
+if (args.Contains("--tenant-scope-only")) return;
 await NativeReelProtocol.RunAsync();
 await NativeOperatorAuth.RunAsync();
 if (args.Contains("--native-reels-only")) return;

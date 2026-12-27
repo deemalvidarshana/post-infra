@@ -1,6 +1,7 @@
 using Identity.API.Models;
 using Identity.API.Models.DTOs;
 using Identity.API.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -23,6 +24,24 @@ namespace Identity.API.Controllers
             _signInManager = signInManager;
             _tokenService = tokenService;
         }
+
+        [Authorize]
+        [HttpGet("session")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<ActionResult<SessionResponse>> GetSession()
+        {
+            // GetUserAsync resolves the authenticated name-identifier claim, never a
+            // supplied email, a Facebook Page ID, or a browser-provided tenant ID.
+            var user = await _userManager.GetUserAsync(User);
+            if (user == null || await _userManager.IsLockedOutAsync(user))
+            {
+                return Unauthorized();
+            }
+
+            return Ok(new SessionResponse(user.Id));
+        }
+
+        public sealed record SessionResponse(string AccountId);
 
         [HttpPost("register")]
         public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request)

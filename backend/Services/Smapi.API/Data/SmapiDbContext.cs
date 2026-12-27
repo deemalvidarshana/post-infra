@@ -21,9 +21,51 @@ namespace Smapi.API.Data
         public DbSet<GeminiSetting> GeminiSettings { get; set; }
         public DbSet<RedNoteCaptionPrompt> RedNoteCaptionPrompts { get; set; }
 
+        private string[]? _visibleOwnerIds;
+        public bool HasAccountScope => _visibleOwnerIds is not null;
+        private string[] VisibleOwnerIds => _visibleOwnerIds ?? [];
+
+        // Bind once, before performing any user-facing operation. IDs must come
+        // from the verified Identity account and the server's legacy ownership map.
+        // Worker and separately authenticated webhook contexts are not account scoped.
+        public void RestrictToAccount(string authenticatedAccountId, IEnumerable<string>? legacyOwnerIds = null)
+        {
+            if (HasAccountScope || ChangeTracker.Entries().Any())
+                throw new InvalidOperationException("Bind the account before using this database context.");
+            if (!Guid.TryParseExact(authenticatedAccountId, "D", out var identityId) || identityId == Guid.Empty)
+                throw new ArgumentException("Invalid Identity account ID.", nameof(authenticatedAccountId));
+
+            var validatedAliases = (legacyOwnerIds ?? []).Select(alias =>
+            {
+                if (string.IsNullOrWhiteSpace(alias) || alias != alias.Trim() ||
+                    alias.StartsWith("acct:", StringComparison.OrdinalIgnoreCase) ||
+                    alias.StartsWith("__", StringComparison.Ordinal))
+                    throw new ArgumentException("Invalid legacy owner ID.", nameof(legacyOwnerIds));
+                return alias;
+            });
+
+            _visibleOwnerIds = validatedAliases
+                .Append($"acct:{identityId:D}")
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            // These filters also apply to lookups made by integer row IDs.
+            modelBuilder.Entity<FacebookPage>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<FacebookMetaApp>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<FacebookPostUrl>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<FacebookReelUploadJob>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<FacebookQueueSchedule>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.FacebookPage!.UserId));
+            modelBuilder.Entity<FacebookAutoReplySetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<FacebookCommentEvent>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<S3StorageSetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<ApifySetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<GeminiSetting>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
+            modelBuilder.Entity<RedNoteCaptionPrompt>().HasQueryFilter(row => !HasAccountScope || VisibleOwnerIds.Contains(row.UserId));
             
             modelBuilder.Entity<FacebookPage>(entity =>
             {
