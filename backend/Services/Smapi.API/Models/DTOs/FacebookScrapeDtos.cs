@@ -165,6 +165,8 @@ namespace Smapi.API.Models.DTOs
 
         public string? S3UploadError { get; set; }
 
+        public string? DownloadBlock { get; set; }
+
         public DateTime ScrapedAt { get; set; }
     }
 }

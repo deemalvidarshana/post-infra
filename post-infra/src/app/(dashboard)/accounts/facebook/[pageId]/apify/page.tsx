@@ -39,6 +39,7 @@ interface ScrapedPost {
   s3Key?: string;
   s3UploadedAt?: string;
   s3UploadError?: string;
+  downloadBlock?: 'Published' | 'FacebookManaged' | null;
   scrapedAt: string;
 }
 
@@ -63,6 +64,9 @@ export default function FacebookApifyPage() {
   const [userId, setUserId] = useState('');
   const [page, setPage] = useState<FacebookPageApi | null>(null);
   const [scrapedPosts, setScrapedPosts] = useState<ScrapedPost[]>([]);
+  const [lastScrapeIds, setLastScrapeIds] = useState<number[] | null>(null);
+  const [showLogHistory, setShowLogHistory] = useState(false);
+  const [logPage, setLogPage] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isScraping, setIsScraping] = useState(false);
   const [isUploadingToS3, setIsUploadingToS3] = useState(false);
@@ -82,10 +86,19 @@ export default function FacebookApifyPage() {
   const appliedRouteUserId = useRef('');
   const appliedStoredUserId = useRef(false);
 
-  const visibleLogPosts = useMemo(() => scrapedPosts, [scrapedPosts]);
+  const visibleLogPosts = useMemo(() => {
+    if (showLogHistory) return [...scrapedPosts].sort((a, b) => logTimestamp(b) - logTimestamp(a) || b.id - a.id);
+    const latest = lastScrapeIds === null ? null : new Set(lastScrapeIds);
+    return scrapedPosts.filter((post) => !post.downloadBlock && (latest === null || latest.has(post.id)))
+      .sort((a, b) => logTimestamp(b) - logTimestamp(a) || b.id - a.id);
+  }, [scrapedPosts, lastScrapeIds, showLogHistory]);
+  const logPageSize = 30;
+  const pageCount = Math.max(1, Math.ceil(visibleLogPosts.length / logPageSize));
+  const displayedLogPage = Math.min(logPage, pageCount - 1);
+  const historyCount = scrapedPosts.filter((post) => !!post.downloadBlock).length;
   const uploadableLogPosts = useMemo(
-    () => visibleLogPosts.filter((post) => canQueueS3Upload(post.s3UploadStatus)),
-    [visibleLogPosts]
+    () => showLogHistory ? [] : visibleLogPosts.filter(canQueueS3Upload),
+    [visibleLogPosts, showLogHistory]
   );
   const stoppableLogPosts = useMemo(
     () => visibleLogPosts.filter((post) => canStopLocalDownload(post.s3UploadStatus)),
@@ -260,8 +273,12 @@ export default function FacebookApifyPage() {
       }
 
       setScrapeMessage(`Scraped ${data.scrapedCount} ${scrapeForm.platform === 'tiktok' ? 'TikTok posts' : 'reels'}. Saved ${data.savedCount}, updated ${data.updatedCount}, skipped ${data.skippedCount}.`);
+      const latest = data.posts.filter((post) => post.pageId === pageId);
+      setLastScrapeIds(latest.map((post) => post.id));
+      setShowLogHistory(false);
+      setLogPage(0);
       setScrapedPosts((previousPosts) => {
-        const merged = [...data.posts.filter((post) => post.pageId === pageId), ...previousPosts];
+        const merged = [...latest, ...previousPosts];
         const seen = new Set<string>();
         return merged.filter((post) => {
           const postKey = `${platformValue(post)}:${post.permalinkUrl}`;
@@ -287,7 +304,7 @@ export default function FacebookApifyPage() {
       return;
     }
 
-    const uploadablePosts = postsToQueue.filter((post) => canQueueS3Upload(post.s3UploadStatus));
+    const uploadablePosts = postsToQueue.filter((post) => canQueueS3Upload(post));
     if (uploadablePosts.length === 0) {
       setScrapeMessage('No new or failed videos are available for local download.');
       return;
@@ -314,7 +331,7 @@ export default function FacebookApifyPage() {
       });
 
       const responseText = await response.text();
-      let data: { success?: boolean; message?: string; queuedCount?: number; skippedCount?: number } | null = null;
+      let data: { success?: boolean; message?: string; queuedCount?: number; skippedCount?: number; queuedPostIds?: number[] } | null = null;
 
       try {
         data = JSON.parse(responseText);
@@ -328,13 +345,10 @@ export default function FacebookApifyPage() {
       }
 
       setScrapeMessage(data.message || `Queued ${data.queuedCount ?? 0} video(s) for local download.`);
-      setScrapedPosts((posts) => posts.map((post) => {
-        if (!postIds.includes(post.id)) {
-          return post;
-        }
-
-        return { ...post, s3UploadStatus: 'Queued', s3UploadError: undefined };
-      }));
+      const acceptedIds = new Set(data.queuedPostIds ?? []);
+      setScrapedPosts((posts) => posts.map((post) => acceptedIds.has(post.id)
+        ? { ...post, s3UploadStatus: 'Queued', s3UploadError: undefined }
+        : post));
       await fetchPageData(userId);
     } catch {
       setScrapeMessage('Could not connect to the backend server.');
@@ -663,10 +677,18 @@ export default function FacebookApifyPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-4">
           <div>
             <h2 className="text-xl font-bold text-white">View Logs</h2>
-            <p className="mt-1 text-sm text-neutral-400">Saved Facebook and TikTok URLs from recent Apify scraper runs.</p>
+            <p className="mt-1 text-sm text-neutral-400">
+              {showLogHistory ? 'Saved Facebook and TikTok URLs, including publishing history.'
+                : lastScrapeIds !== null ? 'Latest scrape results that have not been sent to Facebook.'
+                : 'Newest Facebook and TikTok URLs that have not been sent to Facebook.'}
+            </p>
           </div>
           <div className="sm-acquisition-actions flex flex-wrap items-center gap-2">
-            <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleLogPosts.length} stored / {uploadableLogPosts.length} ready / {stoppableLogPosts.length} running</span>
+            <span className="text-[10px] uppercase tracking-widest text-neutral-500">{visibleLogPosts.length} shown / {uploadableLogPosts.length} ready / {stoppableLogPosts.length} running</span>
+            <button type="button" onClick={() => { setShowLogHistory(!showLogHistory); setLogPage(0); }}
+              aria-pressed={showLogHistory} className="sm-ui-button inline-flex items-center justify-center rounded-lg px-4 py-2 text-xs font-bold">
+              {showLogHistory ? 'Show latest' : 'Show history' + (historyCount ? ' (' + historyCount + ')' : '')}
+            </button>
             <button
               type="button"
               onClick={handleStopVisibleDownloads}
@@ -688,6 +710,7 @@ export default function FacebookApifyPage() {
             <button
               type="button"
               onClick={handleUploadVisibleVideosToS3}
+              title={showLogHistory ? 'Switch to latest results to download in bulk' : undefined}
               disabled={isUploadingToS3 || uploadableLogPosts.length === 0}
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-500 disabled:opacity-50 shadow-lg shadow-blue-600/20"
             >
@@ -706,7 +729,7 @@ export default function FacebookApifyPage() {
             <button
               type="button"
               onClick={handleDeleteAllPosts}
-              disabled={visibleLogPosts.length === 0}
+              disabled={scrapedPosts.length === 0}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-2 text-xs font-bold text-red-200 hover:bg-red-500/20 disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-sm">delete</span>
@@ -724,8 +747,8 @@ export default function FacebookApifyPage() {
               <span>Date</span>
               <span className="sr-only">Actions</span>
             </div>
-            {visibleLogPosts.slice(0, 30).map((post) => (
-              <div key={post.permalinkUrl} className="relative sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-3 border-t border-white/5">
+            {visibleLogPosts.slice(displayedLogPage * logPageSize, (displayedLogPage + 1) * logPageSize).map((post) => (
+              <div key={post.id} className="relative sm-acquisition-table-row grid gap-3 md:gap-4 bg-black/20 px-4 py-3 border-t border-white/5">
                 <div className="min-w-0 flex items-center gap-3">
                   <span className={`material-symbols-outlined text-sm ${isTikTokPost(post) ? 'text-pink-300' : 'text-blue-400'}`}>
                     {isTikTokPost(post) ? 'music_note' : 'link'}
@@ -764,10 +787,10 @@ export default function FacebookApifyPage() {
                 <div className="min-w-0 text-xs text-neutral-400">
                   <span className="md:hidden mr-2 text-[10px] uppercase tracking-widest text-neutral-600">Local Download</span>
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className={`inline-flex w-fit rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${s3StatusClass(post.s3UploadStatus)}`}>
-                      {localStatusLabel(post.s3UploadStatus)}
+                    <span className={`inline-flex w-fit rounded px-2 py-1 text-[10px] font-bold uppercase tracking-widest ${s3StatusClass(post.downloadBlock || post.s3UploadStatus)}`}>
+                      {post.downloadBlock === 'FacebookManaged' ? 'Sent to Facebook' : post.downloadBlock || localStatusLabel(post.s3UploadStatus)}
                     </span>
-                    {canQueueS3Upload(post.s3UploadStatus) && (
+                    {canQueueS3Upload(post) && (
                       <button
                         type="button"
                         onClick={() => handleUploadSingleVideoToS3(post)}
@@ -801,7 +824,7 @@ export default function FacebookApifyPage() {
                     )}
                   </div>
                   {post.s3Key && <span className="mt-1 block truncate text-[10px] text-neutral-500">{post.s3Key}</span>}
-                  {post.s3UploadError && <span className="mt-1 block line-clamp-1 text-[10px] text-red-300">{post.s3UploadError}</span>}
+                  {!post.downloadBlock && post.s3UploadError && <span className="mt-1 block line-clamp-1 text-[10px] text-red-300">{post.s3UploadError}</span>}
                 </div>
                 <span className="text-[10px] text-neutral-500">
                   {post.postCreatedAt ? new Date(post.postCreatedAt).toLocaleDateString() : 'No date'}
@@ -832,7 +855,7 @@ export default function FacebookApifyPage() {
                         )}
                         View local video
                       </button>
-                      {canQueueS3Upload(post.s3UploadStatus) && (
+                      {canQueueS3Upload(post) && (
                         <button
                           type="button"
                           onClick={() => {
@@ -878,10 +901,20 @@ export default function FacebookApifyPage() {
                 </div>
               </div>
             ))}
+            {pageCount > 1 && (
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t px-4 py-3 text-xs">
+                <button type="button" className="sm-ui-button rounded-md px-2 py-1 disabled:opacity-40" disabled={displayedLogPage === 0}
+                  onClick={() => setLogPage(displayedLogPage - 1)}>Previous</button>
+                <span>Page {displayedLogPage + 1} of {pageCount}</span>
+                <button type="button" className="sm-ui-button rounded-md px-2 py-1 disabled:opacity-40" disabled={displayedLogPage + 1 === pageCount}
+                  onClick={() => setLogPage(displayedLogPage + 1)}>Next</button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="rounded-lg border border-white/5 bg-black/20 px-4 py-10 text-center text-sm text-neutral-500">
-            No scraped URLs yet.
+            {showLogHistory || (lastScrapeIds === null && !scrapedPosts.length)
+              ? 'No scraped URLs yet.' : 'No new download rows in this view. Check history for videos already sent to Facebook.'}
           </div>
         )}
       </section>
@@ -951,8 +984,13 @@ function getStoredUserId() {
   return window.localStorage.getItem('smapi_user_id') || '';
 }
 
-function canQueueS3Upload(status?: string) {
-  return !isLocallyDownloaded(status) && status !== 'Queued' && status !== 'Downloading' && status !== 'Uploading';
+function canQueueS3Upload(post: ScrapedPost) {
+  const status = post.s3UploadStatus;
+  return !post.downloadBlock && !isLocallyDownloaded(status) && status !== 'Queued' && status !== 'Downloading' && status !== 'Uploading';
+}
+
+function logTimestamp(post: ScrapedPost) {
+  return Date.parse(post.postCreatedAt || post.scrapedAt) || 0;
 }
 
 function canStopLocalDownload(status?: string) {

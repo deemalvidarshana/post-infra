@@ -168,7 +168,7 @@ namespace Smapi.API.Services
                 post.S3Region = null;
                 post.S3Key = null;
                 post.S3UploadedAt = null;
-                post.S3UploadError = "Local video file was deleted 5 minutes after Facebook publishing to save server storage.";
+                post.S3UploadError = ScrapedPostDownloadEligibility.LegacyCleanupMessage;
             }
         }
     }

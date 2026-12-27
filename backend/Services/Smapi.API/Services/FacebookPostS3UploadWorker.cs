@@ -79,6 +79,19 @@ namespace Smapi.API.Services
                     return;
                 }
 
+                // A previously queued item may have reached Facebook since admission
+                // (or may be a stale item left before the eligibility rule existed).
+                if (post.Platform != SocialPostPlatform.RedNote)
+                {
+                    var blocks = await ScrapedPostDownloadEligibility.LoadAsync(dbContext, [post.Id], downloadToken);
+                    if (blocks.GetValueOrDefault(post.Id) is not null)
+                    {
+                        post.S3UploadStatus = FacebookPostS3UploadStatus.NotUploaded;
+                        await dbContext.SaveChangesAsync(downloadToken);
+                        return;
+                    }
+                }
+
                 var page = await dbContext.FacebookPages
                     .AsNoTracking()
                     .FirstOrDefaultAsync(

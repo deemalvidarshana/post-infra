@@ -48,6 +48,12 @@ namespace Smapi.API.Controllers
                 return BadRequest(new { success = false, message = "User ID and Facebook Page ID are required." });
             }
 
+            await using var transaction = _context.Database.IsNpgsql()
+                ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (transaction is not null)
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock({Models.FacebookNativeSchedule.StorageLock})", cancellationToken);
+
             var postIds = request.PostIds.Distinct().ToList();
             var query = _context.FacebookPostUrls
                 .Where(post => post.UserId == request.UserId && post.PageId == request.PageId);
@@ -61,10 +67,20 @@ namespace Smapi.API.Controllers
                 .Take(200)
                 .ToListAsync(cancellationToken);
 
+            var blocks = await ScrapedPostDownloadEligibility.LoadAsync(
+                _context, posts.Select(post => post.Id).ToArray(), cancellationToken);
             var queuedPostIds = new List<int>();
             var skippedCount = 0;
+            var protectedCount = 0;
             foreach (var post in posts)
             {
+                if (blocks.GetValueOrDefault(post.Id) is not null)
+                {
+                    skippedCount++;
+                    protectedCount++;
+                    continue;
+                }
+
                 if (post.S3UploadStatus is (FacebookPostS3UploadStatus.Downloaded or FacebookPostS3UploadStatus.Uploaded)
                     && !HasExistingLocalDownload(post))
                 {
@@ -87,6 +103,7 @@ namespace Smapi.API.Controllers
             }
 
             await _context.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
 
             foreach (var postId in queuedPostIds)
             {
@@ -100,10 +117,12 @@ namespace Smapi.API.Controllers
                 success = true,
                 queuedCount = queuedPostIds.Count,
                 skippedCount,
+                protectedCount,
+                queuedPostIds,
                 totalCount = posts.Count,
                 message = queuedPostIds.Count == 0
-                    ? "No new or failed videos were available for local download."
-                    : $"Queued {queuedPostIds.Count} new or failed video(s) for local download. Skipped {skippedCount} already downloaded or running."
+                    ? $"No new or failed videos were available for local download. Skipped {protectedCount} published or Facebook-managed."
+                    : $"Queued {queuedPostIds.Count} video(s) for local download. Skipped {protectedCount} published or Facebook-managed, {skippedCount - protectedCount} already downloaded or running."
             });
         }
 

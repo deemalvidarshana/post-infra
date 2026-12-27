@@ -224,7 +224,7 @@ namespace Smapi.API.Controllers
                 posts = availablePosts;
             }
 
-            return Ok(posts.Select(ToResponse).ToList());
+            return Ok(await ToScraperResponsesAsync(posts, cancellationToken));
         }
 
         [HttpPost("facebook/scrape")]
@@ -371,10 +371,7 @@ namespace Smapi.API.Controllers
                 SavedCount = savedCount,
                 UpdatedCount = updatedCount,
                 SkippedCount = scrapedItems.Count - scrapedPosts.Count,
-                Posts = changedPosts
-                    .OrderByDescending(post => post.ScrapedAt)
-                    .Select(ToResponse)
-                    .ToList()
+                Posts = await ToScraperResponsesAsync(changedPosts, cancellationToken)
             });
         }
 
@@ -425,28 +422,43 @@ namespace Smapi.API.Controllers
             }
 
             var scrapedPosts = scrapedItems
-                .Select(item => new
-                {
-                    Item = item,
-                    Url = NormalizeUrl(item.GetPermalinkUrl())
-                })
+                .Select(item => (Item: item, Url: NormalizeUrl(item.GetPermalinkUrl())))
                 .Where(post => !string.IsNullOrWhiteSpace(post.Url))
-                .GroupBy(post => post.Url!, StringComparer.OrdinalIgnoreCase)
+                .Select(post => (post.Item, Url: post.Url!,
+                    VideoId: TikTokScrapeIdentity.CanonicalId(post.Url, post.Item.GetItemId())))
+                .GroupBy(post => TikTokScrapeIdentity.Key(post.Url, post.VideoId), StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First())
                 .ToList();
 
-            var urls = scrapedPosts.Select(post => post.Url!).ToList();
-            var existingPostsQuery = _context.FacebookPostUrls
-                .Where(post => post.UserId == request.UserId
-                    && post.PageId == request.PageId
-                    && post.Platform == SocialPostPlatform.TikTok
-                    && urls.Contains(post.PermalinkUrl));
+            // Serialize only the database portion so overlapping scrape requests
+            // cannot both create a row for the same TikTok on this Page.
+            await using var transaction = _context.Database.IsNpgsql()
+                ? await _context.Database.BeginTransactionAsync(cancellationToken) : null;
+            if (transaction is not null)
+                await _context.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock({FacebookNativeSchedule.StorageLock})", cancellationToken);
 
-            var existingPosts = (await existingPostsQuery
-                    .OrderByDescending(post => post.PageId == request.PageId)
+            var candidateKeys = scrapedPosts.Select(post => TikTokScrapeIdentity.Key(post.Url, post.VideoId))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var pagePosts = _context.FacebookPostUrls
+                .Where(post => post.UserId == request.UserId && post.PageId == request.PageId
+                    && post.Platform == SocialPostPlatform.TikTok);
+            var candidateRows = (await pagePosts.AsNoTracking()
+                    .Select(post => new { post.Id, post.PermalinkUrl, post.PostId })
                     .ToListAsync(cancellationToken))
-                .GroupBy(post => post.PermalinkUrl, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+                .Where(post => candidateKeys.Contains(TikTokScrapeIdentity.Key(post.PermalinkUrl, post.PostId)))
+                .Select(post => post.Id)
+                .ToArray();
+            var existingRows = await pagePosts.Where(post => candidateRows.Contains(post.Id)).ToListAsync(cancellationToken);
+            var protectedRows = await ScrapedPostDownloadEligibility.LoadAsync(_context, candidateRows, cancellationToken);
+            var existingPosts = existingRows
+                .GroupBy(post => TikTokScrapeIdentity.Key(post.PermalinkUrl, post.PostId), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key,
+                    group => group.OrderByDescending(post => protectedRows.GetValueOrDefault(post.Id) == ScrapedPostDownloadEligibility.Published)
+                        .ThenByDescending(post => protectedRows.GetValueOrDefault(post.Id) is not null)
+                        .ThenByDescending(post => post.S3Key != null)
+                        .ThenBy(post => post.Id).First(),
+                    StringComparer.OrdinalIgnoreCase);
 
             var savedCount = 0;
             var updatedCount = 0;
@@ -455,12 +467,13 @@ namespace Smapi.API.Controllers
             foreach (var scrapedPost in scrapedPosts)
             {
                 var item = scrapedPost.Item;
-                var permalinkUrl = scrapedPost.Url!;
+                var permalinkUrl = scrapedPost.Url;
+                var identityKey = TikTokScrapeIdentity.Key(permalinkUrl, scrapedPost.VideoId);
 
-                if (existingPosts.TryGetValue(permalinkUrl, out var existingPost))
+                if (existingPosts.TryGetValue(identityKey, out var existingPost))
                 {
                     existingPost.Platform = SocialPostPlatform.TikTok;
-                    existingPost.PostId = FirstNonEmpty(item.GetItemId(), existingPost.PostId);
+                    existingPost.PostId = FirstNonEmpty(scrapedPost.VideoId, existingPost.PostId, item.GetItemId());
                     existingPost.PageId = request.PageId;
                     existingPost.SourcePageUrl = FirstNonEmpty(NormalizeUrl(item.GetProfileUrl()), existingPost.SourcePageUrl);
                     existingPost.VideoUrl = FirstNonEmpty(item.GetVideoUrl(), existingPost.VideoUrl);
@@ -502,7 +515,7 @@ namespace Smapi.API.Controllers
                 {
                     Platform = SocialPostPlatform.TikTok,
                     PermalinkUrl = permalinkUrl,
-                    PostId = item.GetItemId(),
+                    PostId = FirstNonEmpty(scrapedPost.VideoId, item.GetItemId()),
                     PageId = request.PageId,
                     SourcePageUrl = NormalizeUrl(item.GetProfileUrl()),
                     VideoUrl = item.GetVideoUrl(),
@@ -521,12 +534,13 @@ namespace Smapi.API.Controllers
                 };
 
                 _context.FacebookPostUrls.Add(newPost);
-                existingPosts[permalinkUrl] = newPost;
+                existingPosts[identityKey] = newPost;
                 savedCount++;
                 changedPosts.Add(newPost);
             }
 
             await _context.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
 
             return Ok(new FacebookScrapeResponse
             {
@@ -535,10 +549,7 @@ namespace Smapi.API.Controllers
                 SavedCount = savedCount,
                 UpdatedCount = updatedCount,
                 SkippedCount = scrapedItems.Count - scrapedPosts.Count,
-                Posts = changedPosts
-                    .OrderByDescending(post => post.ScrapedAt)
-                    .Select(ToResponse)
-                    .ToList()
+                Posts = await ToScraperResponsesAsync(changedPosts, cancellationToken)
             });
         }
 
@@ -1071,6 +1082,21 @@ namespace Smapi.API.Controllers
                 deletedJobCount = linkedJobs.Count,
                 deletedFileCount
             });
+        }
+
+        private async Task<List<FacebookPostUrlResponse>> ToScraperResponsesAsync(
+            IReadOnlyCollection<FacebookPostUrl> posts, CancellationToken cancellationToken)
+        {
+            var blocks = await ScrapedPostDownloadEligibility.LoadAsync(
+                _context, posts.Select(post => post.Id).ToArray(), cancellationToken);
+            return posts.OrderByDescending(post => post.ScrapedAt)
+                .ThenByDescending(post => post.Id)
+                .Select(post =>
+                {
+                    var response = ToResponse(post);
+                    response.DownloadBlock = blocks.GetValueOrDefault(post.Id);
+                    return response;
+                }).ToList();
         }
 
         private static FacebookPostUrlResponse ToResponse(FacebookPostUrl post)

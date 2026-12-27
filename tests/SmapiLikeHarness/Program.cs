@@ -6,6 +6,12 @@ using Smapi.API.Data;
 using Smapi.API.Models;
 using Smapi.API.Services;
 
+if (args.Contains("--scraper-history-only"))
+{
+    await ScraperHistoryHarness.RunAsync();
+    return;
+}
+
 await NativeReelProtocol.RunAsync();
 await NativeOperatorAuth.RunAsync();
 if (args.Contains("--native-reels-only")) return;
