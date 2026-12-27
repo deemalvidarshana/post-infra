@@ -388,7 +388,7 @@ export default function SettingsPage() {
               </div>
               <SettingsSecretInput key={aiProvider} id="ai-api-key" label={activeProviderLabel + ' API key'}
                 value={aiApiKey} onChange={setAiApiKey}
-                placeholder={hasSavedAiApiKey ? 'Leave blank to keep saved key' : getProviderApiKeyPlaceholder(aiProvider)}
+                placeholder={getProviderApiKeyPlaceholder(aiProvider)} hasSavedKey={hasSavedAiApiKey}
                 required={!hasSavedAiApiKey} />
               <div className="sm-settings-action-row">
                 <button type="submit" disabled={isSavingAiProvider} className="sm-settings-button sm-settings-primary">
@@ -425,13 +425,14 @@ function savedKeyDetails(length?: number, updatedAt?: string) {
   return [length ? length + ' characters' : '', updatedAt ? 'Updated ' + new Date(updatedAt).toLocaleString() : ''].filter(Boolean).join(' · ') || undefined;
 }
 
-function SettingsSecretInput({ id, label, value, onChange, placeholder, required }: {
+function SettingsSecretInput({ id, label, value, onChange, placeholder, required, hasSavedKey = false }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   required?: boolean;
+  hasSavedKey?: boolean;
 }) {
   const [show, setShow] = useState(false);
   const visible = show && value.length > 0;
@@ -445,7 +446,8 @@ function SettingsSecretInput({ id, label, value, onChange, placeholder, required
         }}
         onKeyDown={(event) => { if (event.key === 'Escape') setShow(false); }}>
         <textarea id={id} aria-label={label} rows={1} wrap="off"
-          required={required} value={value} placeholder={placeholder}
+          required={required} value={value} placeholder={hasSavedKey ? '\u2022'.repeat(16) : placeholder}
+          aria-describedby={hasSavedKey ? id + '-saved' : undefined}
           autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
           data-revealed={visible} data-1p-ignore data-lpignore="true"
           onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }}
@@ -465,6 +467,7 @@ function SettingsSecretInput({ id, label, value, onChange, placeholder, required
           </svg>
         </button>
       </div>
+      {hasSavedKey && <small id={id + '-saved'} className="sm-settings-saved-key">Key saved. Leave blank to keep it.</small>}
     </div>
   );
 }

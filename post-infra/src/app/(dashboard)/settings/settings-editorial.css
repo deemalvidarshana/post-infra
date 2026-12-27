@@ -255,3 +255,5 @@
   background: var(--sm-accent);
   color: #fff;
 }
+
+.sm-settings-saved-key { color:var(--sm-ink-soft, var(--sm-ink)); font-size:12px; }
