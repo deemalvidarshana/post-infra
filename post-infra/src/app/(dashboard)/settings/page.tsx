@@ -75,6 +75,7 @@ export default function SettingsPage() {
   const [apifyTokenLength, setApifyTokenLength] = useState(0);
   const [apifyUpdatedAt, setApifyUpdatedAt] = useState('');
   const [aiProvider, setAiProvider] = useState<AiProviderId>('groq');
+  const [activeAiProvider, setActiveAiProvider] = useState<AiProviderId | null>(null);
   const [aiProviderOptions, setAiProviderOptions] = useState<AiProviderOptionResponse[]>([]);
   const [aiModel, setAiModel] = useState(getDefaultAiModel('groq'));
   const [aiApiKey, setAiApiKey] = useState('');
@@ -134,6 +135,7 @@ export default function SettingsPage() {
 
       if (aiProviderResponse.status === 404) {
         setAiProvider('groq');
+        setActiveAiProvider(null);
         setAiProviderOptions([]);
         setAiModel(getDefaultAiModel('groq'));
         setAiApiKey('');
@@ -148,6 +150,7 @@ export default function SettingsPage() {
           provider: normalizeAiProvider(provider.provider)
         }));
         const selectedOption = providers.find((provider) => provider.provider === selectedProvider);
+        setActiveAiProvider(aiData.activeProvider ? normalizeAiProvider(aiData.activeProvider) : null);
         setAiProvider(selectedProvider);
         setAiProviderOptions(providers);
         setAiModel(aiData.model || selectedOption?.model || getDefaultAiModel(selectedProvider));
@@ -261,6 +264,7 @@ export default function SettingsPage() {
         ...provider,
         provider: normalizeAiProvider(provider.provider)
       }));
+      setActiveAiProvider(savedSettings?.activeProvider ? normalizeAiProvider(savedSettings.activeProvider) : null);
       setAiProvider(savedProvider);
       setAiProviderOptions(providers);
       setAiModel(savedSettings?.model || aiModel.trim());
@@ -351,13 +355,16 @@ export default function SettingsPage() {
               {(['groq', 'openrouter', 'airouter'] as AiProviderId[]).map((provider) => {
                 const option = aiProviderOptions.find((item) => item.provider === provider);
                 const configured = provider === aiProvider ? hasSavedAiApiKey : option?.hasApiKey ?? false;
+                const active = activeAiProvider === provider;
                 const details = provider === aiProvider
                   ? savedKeyDetails(aiApiKeyLength, aiUpdatedAt)
                   : savedKeyDetails(option?.apiKeyLength, option?.updatedAt);
                 return (
                   <li key={provider} data-selected={provider === aiProvider} title={details}>
                     <span>{getProviderLabel(provider)}</span>
-                    <span className="sm-settings-badge" data-configured={configured}>{configured ? 'Saved' : 'No key'}</span>
+                    <span className="sm-settings-badge" data-configured={configured} data-active={active}>
+                      {active ? 'Active' : configured ? 'Saved' : 'No key'}
+                    </span>
                   </li>
                 );
               })}

@@ -250,3 +250,8 @@
 }
 .sm-settings-secret button:disabled { opacity:.4; cursor:not-allowed; }
 .sm-settings-secret :is(button,textarea):focus-visible { outline:2px solid var(--sm-accent); outline-offset:1px; }
+
+.sm-editorial-settings .sm-settings-badge[data-active="true"] {
+  background: var(--sm-accent);
+  color: #fff;
+}
