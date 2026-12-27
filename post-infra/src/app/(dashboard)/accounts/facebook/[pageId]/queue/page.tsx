@@ -63,6 +63,9 @@ interface UploadJob {
 }
 
 type SourcePlatform = "Facebook" | "TikTok" | "RedNote";
+function isSourcePlatform(value: unknown): value is SourcePlatform {
+  return value === "Facebook" || value === "TikTok" || value === "RedNote";
+}
 const DEFAULT_DAILY_POST_COUNT = 6;
 const JOB_POLL_INTERVAL_MS = 30000;
 const FACEBOOK_SCHEDULE_BATCH_LIMIT = 100;
@@ -108,7 +111,25 @@ export default function QueuePage() {
   const [facebookScheduleIssues, setFacebookScheduleIssues] = useState<FacebookScheduleResult[]>([]);
   const facebookSendBusy = useRef(false);
   const jobsRequestSequence = useRef(0);
-  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>("Facebook");
+  const [sourceSelection, setSourceSelection] = useState<{ key: string; platform: SourcePlatform } | null>(null);
+  const sourcePreferenceKey = "smapi_queue_source:" + encodeURIComponent(routePageId);
+  const sourceReady = sourceSelection?.key === sourcePreferenceKey;
+  const sourcePlatform = sourceReady ? sourceSelection.platform : "Facebook";
+
+  useEffect(() => {
+    let platform: SourcePlatform = "Facebook";
+    try {
+      const saved = window.localStorage.getItem(sourcePreferenceKey);
+      if (isSourcePlatform(saved)) platform = saved;
+    } catch { /* Optional browser preference. */ }
+    setSourceSelection({ key: sourcePreferenceKey, platform });
+  }, [sourcePreferenceKey]);
+
+  function selectSourcePlatform(value: string) {
+    if (!isSourcePlatform(value)) return;
+    setSourceSelection({ key: sourcePreferenceKey, platform: value });
+    try { window.localStorage.setItem(sourcePreferenceKey, value); } catch { /* Optional browser preference. */ }
+  }
   const [pageForm, setPageForm] = useState({ pageId: routePageId, accessToken: "" });
   const [scheduleForm, setScheduleForm] = useState(() => ({ dailyPostCount: String(DEFAULT_DAILY_POST_COUNT), startAt: getDefaultStartAt() }));
   const [dailyTimes, setDailyTimes] = useState(() => getDefaultDailyTimes(DEFAULT_DAILY_POST_COUNT, getDefaultStartAt()));
@@ -266,7 +287,7 @@ export default function QueuePage() {
   }, [routePageId, sourcePlatform, userId]);
 
   useEffect(() => {
-    if (!userId) {
+    if (!sourceReady || !userId) {
       return;
     }
 
@@ -279,7 +300,7 @@ export default function QueuePage() {
     }, JOB_POLL_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [isLoading, loadJobs, userId]);
+  }, [isLoading, loadJobs, sourceReady, userId]);
 
   useEffect(() => {
     if (routeUserId && appliedRouteUserId.current !== routeUserId) {
@@ -299,16 +320,17 @@ export default function QueuePage() {
       }
     }
 
-    if (hasLoadedStoredUser.current || !userId.trim()) {
+    if (!sourceReady || hasLoadedStoredUser.current || !userId.trim()) {
       return;
     }
 
     hasLoadedStoredUser.current = true;
+    previousSourcePlatform.current = sourcePlatform;
     void loadData(userId);
-  }, [loadData, routeUserId, userId]);
+  }, [loadData, routeUserId, sourcePlatform, sourceReady, userId]);
 
   useEffect(() => {
-    if (!hasLoadedStoredUser.current || !userId.trim()) {
+    if (!sourceReady || !hasLoadedStoredUser.current || !userId.trim()) {
       return;
     }
 
@@ -318,10 +340,10 @@ export default function QueuePage() {
 
     previousSourcePlatform.current = sourcePlatform;
     void loadData(userId);
-  }, [loadData, sourcePlatform, userId]);
+  }, [loadData, sourcePlatform, sourceReady, userId]);
 
   const scheduleOwner = userId.trim();
-  const scheduleStorageKey = routePageId && scheduleOwner
+  const scheduleStorageKey = sourceReady && routePageId && scheduleOwner
     ? lastScheduleKey(scheduleOwner, routePageId, sourcePlatform)
     : "";
   const schedulePageToken = selectedPage?.userId === scheduleOwner ? selectedPage.accessToken : undefined;
@@ -972,11 +994,12 @@ export default function QueuePage() {
                 <input value={userId} onChange={(event) => setUserId(event.target.value)} placeholder="User ID" disabled={isSendingToFacebook} />
               </label>
               <label><span>Source Platform</span>
-                <select id="queue-source-platform" disabled={isSendingToFacebook} value={sourcePlatform} onChange={(event) => setSourcePlatform(event.target.value as SourcePlatform)}>
+                <select id="queue-source-platform" disabled={!sourceReady || isSendingToFacebook} value={sourceReady ? sourcePlatform : ""} onChange={(event) => selectSourcePlatform(event.target.value)}>
+                  {!sourceReady && <option value="">Loading…</option>}
                   <option value="Facebook">Facebook</option><option value="TikTok">TikTok</option><option value="RedNote">RedNote</option>
                 </select>
               </label>
-              <button type="button" onClick={() => loadData()} disabled={isLoading || isSendingToFacebook} className="sm-q-button sm-q-sync">
+              <button type="button" onClick={() => loadData()} disabled={!sourceReady || isLoading || isSendingToFacebook} className="sm-q-button sm-q-sync">
                 {isLoading ? "Syncing…" : "Sync"}
               </button>
             </div>
