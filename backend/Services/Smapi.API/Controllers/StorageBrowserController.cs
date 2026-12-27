@@ -27,8 +27,10 @@ namespace Smapi.API.Controllers
         [HttpGet]
         public ActionResult<StorageBrowserResponse> Browse([FromQuery] string? path)
         {
-            var resolved = ResolvePath(path);
-            if (!Directory.Exists(resolved.AbsolutePath))
+            ResolvedStoragePath resolved;
+            try { resolved = ResolvePath(path); }
+            catch (InvalidOperationException) { return NotFound(); }
+            if (!Directory.Exists(resolved.AbsolutePath) && resolved.RelativePath.Length != 0)
             {
                 return NotFound(new { success = false, message = "Storage folder was not found." });
             }
@@ -36,7 +38,8 @@ namespace Smapi.API.Controllers
             var directory = new DirectoryInfo(resolved.AbsolutePath);
             var entries = new List<StorageBrowserEntryResponse>();
 
-            foreach (var childDirectory in SafeEnumerateDirectories(directory))
+            foreach (var childDirectory in SafeEnumerateDirectories(directory)
+                .Where(item => TenantStorage.Allows(TenantRequest.Get(HttpContext), ToStorageKey(item.FullName))))
             {
                 entries.Add(new StorageBrowserEntryResponse
                 {
@@ -49,7 +52,8 @@ namespace Smapi.API.Controllers
                 });
             }
 
-            foreach (var childFile in SafeEnumerateFiles(directory))
+            foreach (var childFile in SafeEnumerateFiles(directory)
+                .Where(item => TenantStorage.Allows(TenantRequest.Get(HttpContext), ToStorageKey(item.FullName))))
             {
                 entries.Add(new StorageBrowserEntryResponse
                 {
@@ -69,10 +73,10 @@ namespace Smapi.API.Controllers
 
             return Ok(new StorageBrowserResponse
             {
-                RootName = new DirectoryInfo(_storage.RootDirectory).Name,
+                RootName = "downloads",
                 CurrentPath = resolved.RelativePath,
                 ParentPath = GetParentPath(resolved.RelativePath),
-                SizeBytes = GetDirectorySize(directory),
+                SizeBytes = entries.Sum(item => item.SizeBytes),
                 Entries = entries
             });
         }
@@ -80,7 +84,9 @@ namespace Smapi.API.Controllers
         [HttpDelete("entry")]
         public async Task<IActionResult> DeleteEntry([FromQuery] string? path, CancellationToken cancellationToken)
         {
-            var resolved = ResolvePath(path);
+            ResolvedStoragePath resolved;
+            try { resolved = ResolvePath(path); }
+            catch (InvalidOperationException) { return NotFound(); }
             if (string.IsNullOrWhiteSpace(resolved.RelativePath))
             {
                 return BadRequest(new { success = false, message = "The storage root folder cannot be deleted from the UI." });
@@ -94,7 +100,7 @@ namespace Smapi.API.Controllers
             if (!fileExists && !directoryExists)
                 return NotFound(new { success = false, message = "Storage item was not found. It may already have been deleted." });
 
-            var normalized = resolved.RelativePath.Replace('\\', '/').TrimEnd('/');
+            var normalized = ToStorageKey(resolved.AbsolutePath);
             var protectedKeys = await _context.FacebookReelUploadJobs.AsNoTracking()
                 .Where(job => job.Status == FacebookReelUploadJobStatus.FacebookManaged && job.S3Key != null)
                 .Select(job => job.S3Key!)
@@ -109,12 +115,13 @@ namespace Smapi.API.Controllers
             var deletedKind = fileExists ? "file" : "folder";
             if (fileExists)
             {
-                deletedKeys.Add(resolved.RelativePath);
+                deletedKeys.Add(normalized);
                 System.IO.File.Delete(resolved.AbsolutePath);
             }
             else
             {
-                deletedKeys.AddRange(Directory.EnumerateFiles(resolved.AbsolutePath, "*", SearchOption.AllDirectories)
+                deletedKeys.AddRange(Directory.EnumerateFiles(resolved.AbsolutePath, "*",
+                    new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
                     .Select(file => ToStorageKey(file)));
                 Directory.Delete(resolved.AbsolutePath, recursive: true);
             }
@@ -196,11 +203,11 @@ namespace Smapi.API.Controllers
         private ResolvedStoragePath ResolvePath(string? relativePath)
         {
             relativePath = NormalizeRelativePath(relativePath);
-            var absolutePath = string.IsNullOrWhiteSpace(relativePath)
-                ? Path.GetFullPath(_storage.RootDirectory)
-                : Path.GetFullPath(Path.Combine(_storage.RootDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-
-            var root = Path.GetFullPath(_storage.RootDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var account = TenantRequest.Get(HttpContext);
+            var partition = account is { IsLegacy: false } ? TenantStorage.AccountPrefix(account.Owner) : null;
+            var effectiveRoot = partition is null ? _storage.RootDirectory : _storage.GetAbsolutePath(partition);
+            var root = Path.GetFullPath(effectiveRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var absolutePath = Path.GetFullPath(Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar)));
             var rootWithSeparator = root + Path.DirectorySeparatorChar;
 
             if (!absolutePath.Equals(root, StringComparison.OrdinalIgnoreCase)
@@ -209,6 +216,9 @@ namespace Smapi.API.Controllers
                 throw new InvalidOperationException("Storage path points outside the configured video folder.");
             }
 
+            if (relativePath.Length != 0 && !TenantStorage.Allows(account, ToStorageKey(absolutePath)) ||
+                !TenantStorage.IsDirectPath(_storage.RootDirectory, absolutePath))
+                throw new InvalidOperationException("Invalid storage location.");
             return new ResolvedStoragePath(relativePath, absolutePath);
         }
 

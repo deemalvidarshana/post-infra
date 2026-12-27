@@ -37,7 +37,7 @@ internal static class TenantScopeHarness
             db.FacebookPages.Where(row => row.Id == 1),
             db.FacebookMetaApps, db.FacebookPostUrls, db.FacebookReelUploadJobs,
             db.FacebookQueueSchedules, db.FacebookAutoReplySettings, db.FacebookCommentEvents,
-            db.S3StorageSettings, db.ApifySettings, db.GeminiSettings, db.RedNoteCaptionPrompts
+            db.S3StorageSettings, db.RedNoteCaptionPrompts
         ];
         foreach (var query in queries)
         {

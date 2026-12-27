@@ -185,11 +185,7 @@ namespace Smapi.API.Services
                 .FirstOrDefaultAsync(
                     item => item.UserId == commentEvent.UserId && item.PageId == commentEvent.PageId,
                     cancellationToken)
-                ?? await _context.FacebookPages
-                    .AsNoTracking()
-                    .OrderByDescending(item => item.ConnectedAt)
-                    .FirstOrDefaultAsync(item => item.PageId == commentEvent.PageId, cancellationToken)
-                ?? throw new InvalidOperationException("Connected Facebook Page was not found.");
+                ?? throw new InvalidOperationException("Connected Facebook Page was not found for this account.");
 
             var setting = await _context.FacebookAutoReplySettings
                 .AsNoTracking()

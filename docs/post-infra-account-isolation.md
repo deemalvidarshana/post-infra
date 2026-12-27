@@ -1,31 +1,46 @@
-# Post-Infra accounts: isolation rollout
+# Post-Infra tenant rollout
 
-This branch is groundwork only. Do not deploy it as a complete isolation feature.
-Identity validates the token and resolves the current account ID at GET /api/auth/session.
-The SMAPI data context can bind queries to one verified account plus explicit
-legacy owner IDs, but HTTP requests are not bound yet.
+## Ownership
 
-## Requirements before enabling tenant access
+The Identity login ID is the account boundary. New accounts get a separate
+namespace and a separate local video directory. Existing data stays in place and
+is shown only to the one configured legacy account. Do not infer this account
+from the public-facing operator name, a Facebook Page ID, or a guessed email.
+Verify the existing Post-Infra login and resolve its immutable Identity row ID
+using exact, read-only lookup before enabling the release.
 
-- Resolve every user-facing SMAPI request against a verified server-side session.
-  Never choose an account from a Page ID, a query/body UserId, or an email claim.
-  Preserve separately authenticated Meta webhooks; never let an ordinary request
-  run with a worker's unrestricted context.
-- Confirm the existing Post-Infra owner(s) and map legacy owner IDs explicitly.
-  Reject duplicate ownership mappings; never let a new account claim old rows.
-  Leave existing jobs, Facebook IDs, schedules, token references and media intact.
-- Derive the write namespace server-side. Scope relationship IDs as well as record
-  reads, including mutation by job or comment ID and the local media endpoint.
-- Segregate local media directories and all listing/preview/download/delete paths.
-  Host-wide backup exports must not be available to tenant logins. Scope provider
-  settings and ensure background jobs select the right account configuration.
-- Verify with two disposable users and mock external providers: separate pages,
-  queue, comments, settings, storage and backup access; no cross-account reads
-  or writes; complete one publish workflow per account without touching production.
-  Test legacy schedules and a reversible deployment on a private staging database.
+## Enable in order
 
-## Current development checks
+1. Check the current application, database migration head and Identity account.
+   Preserve a managed database backup and existing images. Enumerate the distinct
+   legacy resource owner values in SMAPI (not credentials), then set only those
+   values as explicit aliases for that verified account.
+2. Release the frontend's session forwarding and the Identity session endpoint
+   first. Confirm an authorized session resolves and an absent session is denied.
+   Do not publish credentials, application config or connection strings.
+3. Roll out SMAPI initially with tenant isolation disabled. PostgreSQL creates one
+   comment index scoped to ownership and drops the old index; it does not move,
+   delete or republish Pages, jobs, schedules or videos. Validate the migration.
+4. Set the following server-side SMAPI settings: TenantIsolation__Enabled=true,
+   TenantIsolation__IdentityOrigin (trusted internal service origin),
+   TenantIsolation__LegacyAccountId and TenantIsolation__LegacyOwnerIds__N.
+   Recheck existing jobs and signed webhook configuration before opening access.
+5. Verify through the live frontend with the confirmed owner and a disposable
+   account: owner retains all existing Pages, files and schedules; disposable
+   account sees only its own. Do not send or retry real social posts to test.
+   Host-wide download backups are refused to tenant sessions; retain backups via
+   administrator operations, not Settings. System metrics remain owner-only.
 
-- Both .NET services build.
-- Run query translation checks across two accounts and the worker context:
+If a check fails, restore prior service configurations and containers before
+opening tenant access. Avoid rolling back the index after accepting independent
+events unless duplicate Page/comment IDs have been assessed. Keep all records.
+
+## Local checks
+
+- Run the two-account scope and web-gateway harness:
   dotnet run --project tests/SmapiLikeHarness/SmapiLikeHarness.csproj -- --tenant-scope-only
+- Tested real Identity registration/login/session plus SMAPI on a disposable
+  localhost PostgreSQL 16: separate Pages, queue access, provider settings,
+  owner-only video reads, a clean new storage partition, and blocked global export.
+- Frontend production build, .NET service builds and EF migration snapshot check
+  passed. These local checks are not proof that production has been released.

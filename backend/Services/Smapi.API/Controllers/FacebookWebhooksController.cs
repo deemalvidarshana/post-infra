@@ -33,6 +33,7 @@ namespace Smapi.API.Controllers
             _logger = logger;
         }
 
+        [MetaCallback]
         [HttpGet("meta")]
         public Task<IActionResult> VerifyMetaWebhook(
             [FromQuery(Name = "hub.mode")] string? mode,
@@ -42,6 +43,7 @@ namespace Smapi.API.Controllers
             return VerifyMetaWebhookInternalAsync(null, mode, verifyToken, challenge);
         }
 
+        [MetaCallback]
         [HttpGet("meta/{webhookKey}")]
         public Task<IActionResult> VerifyMetaWebhookForApp(
             string webhookKey,
@@ -52,12 +54,14 @@ namespace Smapi.API.Controllers
             return VerifyMetaWebhookInternalAsync(webhookKey, mode, verifyToken, challenge);
         }
 
+        [MetaCallback]
         [HttpPost("meta")]
         public Task<IActionResult> ReceiveMetaWebhook(CancellationToken cancellationToken)
         {
             return ReceiveMetaWebhookInternalAsync(null, cancellationToken);
         }
 
+        [MetaCallback]
         [HttpPost("meta/{webhookKey}")]
         public Task<IActionResult> ReceiveMetaWebhookForApp(string webhookKey, CancellationToken cancellationToken)
         {
@@ -353,7 +357,7 @@ namespace Smapi.API.Controllers
             var appSecret = metaApp?.AppSecret ?? _configuration["FacebookWebhook:AppSecret"];
             if (string.IsNullOrWhiteSpace(appSecret))
             {
-                return true;
+                return !_configuration.GetValue<bool>("TenantIsolation:Enabled");
             }
 
             var signatureHeader = Request.Headers["X-Hub-Signature-256"].FirstOrDefault();

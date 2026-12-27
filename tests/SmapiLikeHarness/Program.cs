@@ -7,6 +7,7 @@ using Smapi.API.Models;
 using Smapi.API.Services;
 
 TenantScopeHarness.Run();
+await AccountBoundaryHarness.RunAsync();
 if (args.Contains("--tenant-scope-only")) return;
 await NativeReelProtocol.RunAsync();
 await NativeOperatorAuth.RunAsync();

@@ -73,7 +73,8 @@ namespace Smapi.API.Controllers
             var page = await GetSchedulePageAsync(request.UserId, request.PageId, cancellationToken);
             if (page is null) return NotFound();
             Response.Headers.CacheControl = "no-store";
-            var approval = await verifier.VerifyAsync(request.OperatorEmail, request.OperatorPassword, cancellationToken);
+            var approval = await verifier.VerifyAsync(request.OperatorEmail, request.OperatorPassword,
+                cancellationToken, TenantRequest.Get(HttpContext)?.AccountId);
             if (approval == FacebookOperatorVerification.Throttled)
             {
                 Response.Headers.RetryAfter = "60";

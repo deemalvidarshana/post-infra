@@ -96,7 +96,7 @@ namespace Smapi.API.Services
                 }
 
                 var localVideoPath = await downloader.DownloadAsync(sourceUrl, tempDirectory, downloadToken);
-                var storageKey = storage.BuildStorageKey(
+                var storageKey = TenantStorage.KeyFor(post.UserId, storage.BuildStorageKey(
                     FirstNonEmpty(
                         page?.PageName,
                         post.PageId,
@@ -108,7 +108,7 @@ namespace Smapi.API.Services
                         SocialPostPlatform.RedNote => "rednote",
                         _ => "fb"
                     },
-                    post.Id);
+                    post.Id));
 
                 var storageResult = await storage.StoreAsync(
                     localVideoPath,

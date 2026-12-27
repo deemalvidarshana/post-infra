@@ -216,7 +216,13 @@ namespace Smapi.API.Controllers
                 return BadRequest(new { success = false, message = "Local video path is required." });
             }
 
-            var localPath = _storage.GetAbsolutePath(storageKey);
+            string localPath;
+            try { localPath = _storage.GetAbsolutePath(storageKey); }
+            catch (InvalidOperationException) { return NotFound(); }
+            var canonicalKey = Path.GetRelativePath(_storage.RootDirectory, localPath).Replace('\\', '/');
+            if (!TenantStorage.Allows(TenantRequest.Get(HttpContext), canonicalKey) ||
+                !TenantStorage.IsDirectPath(_storage.RootDirectory, localPath))
+                return NotFound();
             if (!System.IO.File.Exists(localPath))
             {
                 return NotFound(new { success = false, message = "Local video file was not found." });
