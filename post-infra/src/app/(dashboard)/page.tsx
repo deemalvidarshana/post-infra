@@ -1,6 +1,7 @@
 "use client";
 
 import './vps-editorial.css';
+import Link from "next/link";
 import React, { useEffect, useMemo, useState } from "react";
 
 interface SystemMetrics {
@@ -51,14 +52,27 @@ export default function Dashboard() {
   const [samples, setSamples] = useState<SystemMetrics[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [metricsRestricted, setMetricsRestricted] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
+    let shouldPoll = true;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const loadMetrics = async () => {
       try {
         const response = await fetch("/api/smapi/SystemMetrics", { cache: "no-store" });
+        if (response.status === 403) {
+          shouldPoll = false;
+          if (isMounted) {
+            setMetrics(null);
+            setSamples([]);
+            setError("");
+            setMetricsRestricted(true);
+          }
+          return;
+        }
+
         const data = await response.json();
 
         if (!response.ok) {
@@ -79,7 +93,9 @@ export default function Dashboard() {
       } finally {
         if (isMounted) {
           setIsLoading(false);
-          timeoutId = setTimeout(loadMetrics, POLL_INTERVAL_MS);
+          if (shouldPoll) {
+            timeoutId = setTimeout(loadMetrics, POLL_INTERVAL_MS);
+          }
         }
       }
     };
@@ -118,6 +134,21 @@ export default function Dashboard() {
   }, [metrics]);
 
   const networkRate = getNetworkRate(samples);
+
+  if (metricsRestricted) {
+    return (
+      <div className="sm-editorial-vps">
+        <header className="sm-vps-header sm-stitch-heading">
+          <div><p className="sm-vps-kicker">Dashboard</p><h1>Your Workspace</h1></div>
+        </header>
+        <section className="sm-vps-panel" aria-labelledby="workspace-title">
+          <h2 id="workspace-title">Facebook Pages</h2>
+          <p>Open Facebook Pages to connect a Page or manage the Pages and queues in this account.</p>
+          <Link href="/accounts/facebook">Open Facebook Pages</Link>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="sm-editorial-vps">
